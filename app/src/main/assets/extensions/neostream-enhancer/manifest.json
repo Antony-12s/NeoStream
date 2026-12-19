@@ -1,0 +1,38 @@
+{
+  "manifest_version": 2,
+  "name": "NeoStream Enhancer",
+  "version": "2.4.0",
+  "description": "Touch-friendly car/mobile ergonomics, Zero-TCP Auto-IME & Player-Active state bridge, and real HTMLMediaElement telemetry.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "neostream-enhancer@neostream.app",
+      "strict_min_version": "102.0"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "storage",
+    "webRequest",
+    "webRequestBlocking",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["fullscreen_guard.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "css": ["touch_friendly.css"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

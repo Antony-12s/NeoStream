@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P1-6: smooth Play <-> Pause morph (both shapes use the same 2 x 4-point sub-paths). -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_np_pause">
+    <target android:name="pp">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="220"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="pathData"
+                android:valueFrom="M8.5,5 L11,5 L11,19 L8.5,19 Z M13,5 L15.5,5 L15.5,19 L13,19 Z"
+                android:valueTo="M8.5,5 L13.75,8.5 L13.75,15.5 L8.5,19 Z M13.75,8.5 L19,12 L19,12 L13.75,15.5 Z"
+                android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 4-Quadrant Streaming Brand Background matching NeoStream logo -->
+    <path android:fillColor="#D90B14" android:pathData="M0,0 L54,0 L54,54 L0,54 Z" />
+    <path android:fillColor="#0E9E9C" android:pathData="M54,0 L108,0 L108,54 L54,54 Z" />
+    <path android:fillColor="#6D28F2" android:pathData="M0,54 L54,54 L54,108 L0,108 Z" />
+    <path android:fillColor="#008CE6" android:pathData="M54,54 L108,54 L108,108 L54,108 Z" />
+</vector>

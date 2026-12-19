@@ -1,0 +1,528 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/playerRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black">
+
+    <!-- Hidden Soft Keyboard Input Proxy (invoked automatically by WebExtension IME_SHOW or manual Keyboard tile) -->
+    <com.neostream.app.ui.ImeBridgeEditText
+        android:id="@+id/hiddenKeyboardInput"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:alpha="0"
+        android:imeOptions="actionSearch|flagNoExtractUi"
+        android:inputType="text"
+        android:importantForAutofill="no" />
+
+    <!--
+        Safe-Area container: DisplaySafeAreaHelper applies appliedPadding here, so the SurfaceView
+        (and therefore the Xvfb viewport + touch mapping) and the HUD overlay both shrink into the
+        real safe area. Padding area stays pure black.
+    -->
+    <FrameLayout
+        android:id="@+id/playerSafeContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black">
+
+    <!--
+        Standard Display-0 SurfaceView (Zero FLAG_SECURE, Zero URL Bar, Zero Native Timeline Overlay)
+        Users touch & scrub the web player's native timeline directly on this SurfaceView.
+    -->
+    <SurfaceView
+        android:id="@+id/playerSurfaceView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Overlay Container for HUD & Free-Draggable Gear Control (sized to the safe area) -->
+    <FrameLayout
+        android:id="@+id/playerHudSafeContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- Developer Stats HUD (long-press the gear or the Quick Settings title) -->
+        <TextView
+            android:id="@+id/tvStatsHudBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="@dimen/ns_stats_margin"
+            android:background="@drawable/bg_capsule"
+            android:fontFamily="monospace"
+            android:paddingHorizontal="@dimen/ns_stats_padding_h"
+            android:paddingVertical="@dimen/ns_stats_padding_v"
+            android:text="SHM Zero-TCP"
+            android:textColor="@color/accent_cyan"
+            android:textSize="@dimen/ns_stats_text"
+            android:visibility="gone" />
+
+        <!-- P1-6 double-tap seek: half-screen curved ripple + chevron + accumulated -10s / +10s -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:baselineAligned="false"
+            android:clickable="false"
+            android:focusable="false"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/seekLeftContainer"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/seekLeftArc"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_seek_arc" />
+
+                <View
+                    android:id="@+id/seekLeftRipple"
+                    android:layout_width="@dimen/ns_seek_ripple_size"
+                    android:layout_height="@dimen/ns_seek_ripple_size"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_seek_ripple" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ivSeekLeftChevron"
+                        android:layout_width="@dimen/ns_seek_chevron_size"
+                        android:layout_height="@dimen/ns_seek_chevron_size"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_seek_chevron_left" />
+
+                    <TextView
+                        android:id="@+id/tvSeekLeftText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/ns_seek_text_gap"
+                        android:fontFamily="sans-serif-medium"
+                        android:shadowColor="#99000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="6"
+                        android:text="-10s"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/ns_seek_text" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/seekRightContainer"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/seekRightArc"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_seek_arc" />
+
+                <View
+                    android:id="@+id/seekRightRipple"
+                    android:layout_width="@dimen/ns_seek_ripple_size"
+                    android:layout_height="@dimen/ns_seek_ripple_size"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_seek_ripple" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ivSeekRightChevron"
+                        android:layout_width="@dimen/ns_seek_chevron_size"
+                        android:layout_height="@dimen/ns_seek_chevron_size"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_seek_chevron_right" />
+
+                    <TextView
+                        android:id="@+id/tvSeekRightText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/ns_seek_text_gap"
+                        android:fontFamily="sans-serif-medium"
+                        android:shadowColor="#99000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="6"
+                        android:text="+10s"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/ns_seek_text" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Center Play/Pause: vector morph (shown on single tap while the player is active; auto-hides) -->
+        <ImageView
+            android:id="@+id/btnCenterPlayPause"
+            android:layout_width="@dimen/ns_center_btn_size"
+            android:layout_height="@dimen/ns_center_btn_size"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_center_play_pause"
+            android:clickable="true"
+            android:contentDescription="Play / Pause"
+            android:focusable="true"
+            android:padding="@dimen/ns_center_icon_padding"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_pause"
+            android:visibility="gone" />
+
+        <!-- In-app Dark Automotive pill toast (replaces system Toast) -->
+        <TextView
+            android:id="@+id/tvPillToast"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="@dimen/ns_pill_margin_bottom"
+            android:background="@drawable/bg_pill_toast"
+            android:elevation="12dp"
+            android:gravity="center"
+            android:maxLines="2"
+            android:paddingHorizontal="@dimen/ns_pill_padding_h"
+            android:paddingVertical="@dimen/ns_pill_padding_v"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/ns_pill_text"
+            android:visibility="gone" />
+
+        <!-- P3-3 Quick Settings (positioned next to the gear, clamped to the safe area) -->
+        <ScrollView
+            android:id="@+id/gearMenuPanel"
+            android:layout_width="@dimen/ns_gear_panel_width"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:background="@drawable/bg_qs_panel"
+            android:clickable="true"
+            android:elevation="16dp"
+            android:focusable="false"
+            android:orientation="vertical"
+            android:padding="@dimen/ns_gear_panel_padding"
+            android:visibility="gone">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <!-- Header (long-press -> developer Stats HUD) -->
+            <TextView
+                android:id="@+id/tvQsTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/qs_title"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/ns_qs_title_text" />
+
+            <!-- Icon tiles: Home / Back / Reload / Keyboard -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ns_gear_row_gap"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/btnMenuHub"
+                    style="@style/NeoStream.QsTile"
+                    android:contentDescription="@string/qs_home">
+
+                    <ImageView
+                        style="@style/NeoStream.QsTileIcon"
+                        android:src="@drawable/ic_qs_home" />
+
+                    <TextView
+                        style="@style/NeoStream.QsTileLabel"
+                        android:text="@string/qs_home" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnMenuBack"
+                    style="@style/NeoStream.QsTile"
+                    android:layout_marginStart="@dimen/ns_gear_btn_gap"
+                    android:contentDescription="@string/qs_back">
+
+                    <ImageView
+                        style="@style/NeoStream.QsTileIcon"
+                        android:src="@drawable/ic_qs_back" />
+
+                    <TextView
+                        style="@style/NeoStream.QsTileLabel"
+                        android:text="@string/qs_back" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnMenuReload"
+                    style="@style/NeoStream.QsTile"
+                    android:layout_marginStart="@dimen/ns_gear_btn_gap"
+                    android:contentDescription="@string/qs_reload">
+
+                    <ImageView
+                        style="@style/NeoStream.QsTileIcon"
+                        android:src="@drawable/ic_qs_reload" />
+
+                    <TextView
+                        style="@style/NeoStream.QsTileLabel"
+                        android:text="@string/qs_reload" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnMenuKeyboard"
+                    style="@style/NeoStream.QsTile"
+                    android:layout_marginStart="@dimen/ns_gear_btn_gap"
+                    android:contentDescription="@string/qs_keyboard">
+
+                    <ImageView
+                        style="@style/NeoStream.QsTileIcon"
+                        android:src="@drawable/ic_qs_keyboard" />
+
+                    <TextView
+                        style="@style/NeoStream.QsTileLabel"
+                        android:text="@string/qs_keyboard" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Scale: segmented control Auto / 100% / 125% / 150% -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ns_gear_row_gap"
+                android:text="@string/qs_scale_label"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/ns_qs_label_text" />
+
+            <LinearLayout
+                android:id="@+id/scaleSegmentGroup"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/ns_qs_segment_height"
+                android:layout_marginTop="@dimen/ns_qs_tile_icon_gap"
+                android:background="@drawable/bg_qs_segment_track"
+                android:orientation="horizontal"
+                android:padding="@dimen/ns_qs_segment_inset">
+
+                <TextView
+                    android:id="@+id/btnScaleAuto"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="@string/qs_scale_auto" />
+
+                <TextView
+                    android:id="@+id/btnScale100"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="100%" />
+
+                <TextView
+                    android:id="@+id/btnScale125"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="125%" />
+
+                <TextView
+                    android:id="@+id/btnScale150"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="150%" />
+            </LinearLayout>
+
+            <!-- Video Zoom: segmented control Fit / Fill / Cinema (Android-side uniform center crop) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ns_gear_row_gap"
+                android:text="@string/qs_zoom_label"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/ns_qs_label_text" />
+
+            <LinearLayout
+                android:id="@+id/zoomSegmentGroup"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/ns_qs_segment_height"
+                android:layout_marginTop="@dimen/ns_qs_tile_icon_gap"
+                android:background="@drawable/bg_qs_segment_track"
+                android:orientation="horizontal"
+                android:padding="@dimen/ns_qs_segment_inset">
+
+                <TextView
+                    android:id="@+id/btnZoomFit"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="@string/qs_zoom_fit" />
+
+                <TextView
+                    android:id="@+id/btnZoomFill"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="@string/qs_zoom_fill" />
+
+                <TextView
+                    android:id="@+id/btnZoomCinema"
+                    style="@style/NeoStream.QsSegment"
+                    android:text="@string/qs_zoom_cinema" />
+            </LinearLayout>
+
+            <TextView android:id="@+id/btnTools"
+                android:layout_width="match_parent" android:layout_height="@dimen/ns_qs_compact_btn_height"
+                android:layout_marginTop="@dimen/ns_gear_row_gap" android:background="@drawable/bg_qs_tile"
+                android:focusable="true" android:gravity="center" android:text="ตั้งเวลา  •  คำบรรยาย  •  สถิติ"
+                android:textSize="@dimen/ns_qs_segment_text" android:textColor="@color/text_primary" />
+            <!-- Netflix only: Ctrl+Alt+Shift+D stats overlay (real resolution / bitrate) -->
+            <TextView
+                android:id="@+id/btnNetflixStats"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/ns_qs_compact_btn_height"
+                android:layout_marginTop="@dimen/ns_gear_row_gap"
+                android:background="@drawable/bg_qs_tile"
+                android:clickable="true"
+                android:contentDescription="@string/qs_netflix_stats_desc"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="@string/qs_netflix_stats"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/ns_qs_segment_text"
+                android:visibility="gone" />
+
+            <!-- Touch-friendly layout toggle (was "Mobile UI: ON") -->
+            <LinearLayout
+                android:id="@+id/rowTouchLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ns_gear_row_gap"
+                android:background="@drawable/bg_qs_tile"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="@dimen/ns_gear_panel_padding"
+                android:paddingVertical="@dimen/ns_qs_tile_icon_gap">
+
+                <ImageView
+                    android:layout_width="@dimen/ns_qs_switch_icon"
+                    android:layout_height="@dimen/ns_qs_switch_icon"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_qs_touch" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/ns_gear_btn_gap"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/qs_touch_layout"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/ns_qs_switch_text" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/qs_touch_layout_hint"
+                        android:textColor="@color/text_muted"
+                        android:textSize="@dimen/ns_qs_hint_text" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchTouchLayout"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="false"
+                    android:focusable="false" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ns_qs_tile_icon_gap"
+                android:gravity="center"
+                android:text="@string/qs_dev_hint"
+                android:textColor="@color/text_muted"
+                android:textSize="@dimen/ns_qs_hint_text" />
+        </LinearLayout>
+
+        </ScrollView>
+        <!-- Free-Draggable Circular Gear Button (auto-fades while a video plays) -->
+        <FrameLayout
+            android:id="@+id/btnFloatingGear"
+            android:layout_width="@dimen/ns_gear_size"
+            android:layout_height="@dimen/ns_gear_size"
+            android:layout_gravity="top|start"
+            android:background="@drawable/bg_gear_fab"
+            android:clickable="true"
+            android:contentDescription="NeoStream Settings Gear"
+            android:elevation="10dp"
+            android:focusable="true">
+
+            <ImageView
+                android:layout_width="@dimen/ns_gear_icon_size"
+                android:layout_height="@dimen/ns_gear_icon_size"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_gear" />
+        </FrameLayout>
+    </FrameLayout>
+    </FrameLayout>
+
+    <!-- Brand splash / recovery overlay (crossfades out on PAGE_READY) -->
+    <LinearLayout
+        android:id="@+id/playerSplashOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp">
+
+        <ImageView
+            android:id="@+id/ivSplashBrand"
+            android:layout_width="@dimen/ns_splash_logo_width"
+            android:layout_height="@dimen/ns_splash_logo_height"
+            android:contentDescription="Service logo"
+            android:scaleType="fitCenter" />
+
+        <ProgressBar
+            android:id="@+id/splashProgress"
+            android:layout_width="@dimen/ns_splash_progress"
+            android:layout_height="@dimen/ns_splash_progress"
+            android:layout_marginTop="@dimen/ns_splash_gap"
+            android:indeterminateTint="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/tvSplashMessage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/ns_splash_gap"
+            android:gravity="center"
+            android:text="@string/player_loading_engine"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/ns_splash_text" />
+
+        <LinearLayout
+            android:id="@+id/splashActions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/ns_splash_gap"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btnSplashRetry"
+                style="@style/NeoStream.SplashButton"
+                android:text="@string/player_retry" />
+
+            <TextView
+                android:id="@+id/btnSplashHome"
+                style="@style/NeoStream.SplashButton"
+                android:layout_marginStart="@dimen/ns_gear_row_gap"
+                android:text="@string/player_go_home" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

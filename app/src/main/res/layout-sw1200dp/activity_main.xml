@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Geely EX5 car display Hub (2560x1600 @ 160 dpi, 16:10): header + 2x2 grid of big automotive
+    tiles that share the remaining height equally (each tile ~16:9 on the 16:10 panel).
+    smallestWidth outranks orientation, so this wins over layout-land on the car.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/hub_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="@dimen/hub_padding">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/hub_header_gap"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:baselineAligned="true"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/app_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/hub_title_text" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/hub_grid_gap"
+                    android:id="@+id/hubOptions" android:minHeight="44dp" android:gravity="center" android:focusable="true" android:text="ตั้งค่า  •  พื้นที่จัดเก็บ  ›"
+                    android:textColor="@color/text_muted"
+                    android:textSize="@dimen/hub_tagline_text" />
+            </LinearLayout>
+
+            <!-- Version + "ตรวจหาอัปเดต" right-aligned in the header: never shrinks the 2x2 tiles. -->
+            <include
+                layout="@layout/view_update_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <include
+                android:id="@+id/cardNetflix"
+                layout="@layout/item_service_card"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="@dimen/hub_grid_gap"
+                android:layout_weight="1" />
+
+            <include
+                android:id="@+id/cardDisneyPlus"
+                layout="@layout/item_service_card"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="@dimen/hub_grid_gap"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <include
+                android:id="@+id/cardHboMax"
+                layout="@layout/item_service_card"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="@dimen/hub_grid_gap"
+                android:layout_weight="1" />
+
+            <include
+                android:id="@+id/cardPrimeVideo"
+                layout="@layout/item_service_card"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

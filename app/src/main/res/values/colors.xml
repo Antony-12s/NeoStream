@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Luxury Obsidian Palette -->
+    <color name="obsidian_bg">#0D1017</color>
+    <color name="obsidian_surface">#141925</color>
+    <color name="obsidian_surface_elevated">#1C2333</color>
+    <color name="obsidian_sidebar">#10141E</color>
+    <color name="obsidian_border">#283248</color>
+    <color name="obsidian_border_subtle">#1E2638</color>
+
+    <!-- Text Hierarchy -->
+    <color name="text_primary">#F4F7FC</color>
+    <color name="text_secondary">#A3B1C6</color>
+    <color name="text_muted">#6E7C94</color>
+
+    <!-- Accents -->
+    <color name="accent_cyan">#22D3EE</color>
+    <color name="accent_indigo">#6366F1</color>
+    <color name="accent_emerald">#10B981</color>
+    <color name="accent_amber">#F59E0B</color>
+    <color name="accent_danger">#EF4444</color>
+    <color name="accent_danger_bg">#29EF4444</color>
+
+    <!-- Brand Theme Colors -->
+    <color name="brand_netflix">#E50914</color>
+    <color name="brand_netflix_dark">#280507</color>
+    <color name="brand_disney">#11A8B8</color>
+    <color name="brand_disney_dark">#071C33</color>
+    <color name="brand_hbomax">#7B35F5</color>
+    <color name="brand_hbomax_dark">#1A0A3B</color>
+    <color name="brand_prime">#00A8E1</color>
+    <color name="brand_prime_dark">#06223D</color>
+
+    <!-- Capsule / HUD -->
+    <color name="capsule_bg">#CC111622</color>
+    <color name="capsule_stroke">#4DFFFFFF</color>
+    <color name="scrim_dark">#99000000</color>
+
+    <!-- Dark Automotive Quick Settings (P3-3) / pill toast / center controls -->
+    <color name="qs_panel_top">#E6101418</color>
+    <color name="qs_panel_bottom">#F0161C24</color>
+    <color name="qs_panel_highlight">#33FFFFFF</color>
+    <color name="qs_tile_bg">#1AFFFFFF</color>
+    <color name="qs_tile_bg_pressed">#2EFFFFFF</color>
+    <color name="qs_tile_stroke">#14FFFFFF</color>
+    <color name="qs_segment_track">#0FFFFFFF</color>
+    <color name="qs_segment_selected">#3322D3EE</color>
+    <color name="qs_ripple">#3DFFFFFF</color>
+    <color name="center_btn_fill">#8C0B0E13</color>
+    <color name="seek_arc_fill">#1FFFFFFF</color>
+    <color name="seek_ripple_fill">#26FFFFFF</color>
+
+    <!-- Hub (P1-7) -->
+    <color name="hub_bg">#000000</color>
+    <color name="hub_card_bg">#0B0E14</color>
+    <color name="hub_card_stroke">#26FFFFFF</color>
+    <color name="hub_badge_bg">#E6101418</color>
+    <!-- Per-service tile surfaces: drawable/bg_card_{netflix,disneyplus,hbomax,primevideo}.xml -->
+</resources>

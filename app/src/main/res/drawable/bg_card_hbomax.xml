@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HBO Max Hub tile: near-black with a faint violet top light, corners follow the card. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/hub_card_corner" />
+    <gradient
+        android:angle="270"
+        android:centerColor="#08060F"
+        android:endColor="#000000"
+        android:startColor="#1A1233" />
+</shape>

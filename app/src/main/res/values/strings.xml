@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NeoStream</string>
+
+    <!-- Stats -->
+    <string name="stats_title">Engine &amp; Diagnostics</string>
+    <string name="stats_subtitle">Micro-Firefox (Zero-Debian • Zero-proot • Zero-Xvnc • Zero-FLAG_SECURE)</string>
+
+    <!-- Hub -->
+    <string name="hub_resume_badge">▶ เล่นต่อได้ทันที (เหลือ %1$s)</string>
+    <string name="hub_tagline">เลือกบริการที่ต้องการรับชม</string>
+
+    <!-- In-App Updater -->
+    <string name="upd_version_label">v%1$s</string>
+    <string name="upd_check_button">ตรวจหาอัปเดต</string>
+    <string name="upd_checking">กำลังตรวจหา…</string>
+    <string name="upd_new_badge">มีเวอร์ชันใหม่</string>
+    <string name="upd_no_release">ยังไม่มีเวอร์ชันใหม่บน GitHub (คุณใช้เวอร์ชันล่าสุดแล้ว)</string>
+    <string name="upd_up_to_date">คุณใช้เวอร์ชันล่าสุดแล้ว (v%1$s)</string>
+    <string name="upd_no_apk">พบ %1$s แต่ยังไม่มีไฟล์ NeoStream-v*.apk แนบไว้</string>
+    <string name="upd_check_failed">%1$s</string>
+    <string name="upd_dialog_title">มีเวอร์ชันใหม่พร้อมอัปเดต</string>
+    <string name="upd_dialog_versions">v%1$s  →  v%2$s</string>
+    <string name="upd_dialog_size">ขนาดไฟล์ %1$s</string>
+    <string name="upd_dialog_no_notes">(ไม่มีบันทึกการเปลี่ยนแปลง)</string>
+    <string name="upd_btn_update">อัปเดตเลย</string>
+    <string name="upd_btn_later">ไว้ทีหลัง</string>
+    <string name="upd_btn_cancel">ยกเลิก</string>
+    <string name="upd_btn_close">ปิด</string>
+    <string name="upd_btn_retry">ลองใหม่</string>
+    <string name="upd_btn_install">ติดตั้งตอนนี้</string>
+    <string name="upd_btn_open_settings">เปิดการตั้งค่า</string>
+    <string name="upd_downloading">กำลังดาวน์โหลด %1$d%%  ·  %2$s / %3$s</string>
+    <string name="upd_verifying">กำลังตรวจสอบความสมบูรณ์ของไฟล์ (SHA-256 / ลายเซ็น)…</string>
+    <string name="upd_ready">ดาวน์โหลดและตรวจสอบเรียบร้อย ✓ กำลังเปิดตัวติดตั้งของระบบ…</string>
+    <string name="upd_failed_title">อัปเดตไม่สำเร็จ</string>
+    <string name="upd_installer_failed">เปิดตัวติดตั้งของระบบไม่ได้</string>
+    <string name="upd_need_permission">ต้องอนุญาตให้ NeoStream ติดตั้งแอปก่อน: เปิด \"ติดตั้งแอปที่ไม่รู้จัก\" (Install unknown apps) ให้ NeoStream แล้วกลับมากด \"ติดตั้งตอนนี้\"</string>
+    <string name="upd_need_permission_adb">จอรถที่ซ่อนเมนูนี้: ปลดสิทธิ์ผ่าน ADB ครั้งเดียวได้\nadb shell appops set --user %1$d com.neostream.app REQUEST_INSTALL_PACKAGES allow</string>
+
+    <!-- Player -->
+    <string name="player_back_confirm">กด Back อีกครั้งภายใน 1.5 วินาที เพื่อกลับหน้า Hub</string>
+    <string name="player_loading_engine">กำลังเตรียมพร้อม…</string>
+    <string name="player_opening_service">กำลังเปิด %1$s…</string>
+    <string name="player_recovering">กำลังกู้คืนการเชื่อมต่อ…</string>
+    <string name="player_recovered">เชื่อมต่อกลับมาแล้ว ✓</string>
+    <string name="player_recover_failed">เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</string>
+    <string name="player_start_failed">เปิด %1$s ไม่สำเร็จ</string>
+    <string name="player_retry">ลองใหม่</string>
+    <string name="player_go_home">กลับหน้าหลัก</string>
+    <string name="player_capsule_home">Hub</string>
+    <string name="player_capsule_reload">Reload</string>
+    <string name="player_capsule_keyboard">Keyboard</string>
+    <string name="player_capsule_stats">Stats</string>
+
+    <!-- Quick Settings -->
+    <string name="qs_title">การตั้งค่าด่วน</string>
+    <string name="qs_home">หน้าหลัก</string>
+    <string name="qs_back">ย้อนกลับ</string>
+    <string name="qs_reload">รีโหลด</string>
+    <string name="qs_keyboard">คีย์บอร์ด</string>
+    <string name="qs_scale_label">ขนาดตัวอักษรและเมนู</string>
+    <string name="qs_scale_auto">Auto</string>
+    <string name="qs_zoom_label">อัตราส่วนภาพ</string>
+    <string name="qs_zoom_fit">พอดีจอ</string>
+    <string name="qs_zoom_fill">เต็มจอ</string>
+    <string name="qs_zoom_cinema">หนังโรง</string>
+    <string name="qs_touch_layout">ปุ่มใหญ่ แตะง่าย</string>
+    <string name="qs_touch_layout_hint">ปรับหน้าเว็บให้กดด้วยนิ้วได้สะดวก</string>
+    <string name="qs_dev_hint">กดค้างที่หัวข้อ เพื่อเปิด/ปิดข้อมูลนักพัฒนา</string>
+    <string name="qs_netflix_stats" translatable="false">Netflix Stats</string>
+    <string name="qs_netflix_stats_desc">แสดงความละเอียดและบิตเรตจริงของ Netflix (Ctrl+Alt+Shift+D)</string>
+    <string name="toast_reload">กำลังรีโหลด %1$s</string>
+    <string name="toast_scale">ขนาดหน้าจอ %1$s (%2$d%%)</string>
+    <string name="toast_zoom">อัตราส่วนภาพ: %1$s</string>
+    <string name="toast_stats_on">เปิดข้อมูลนักพัฒนา (Stats HUD)</string>
+    <string name="toast_stats_off">ปิดข้อมูลนักพัฒนา</string>
+</resources>

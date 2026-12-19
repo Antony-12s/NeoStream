@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 2,
+  "mode": "production",
+  "architecture": "arm64-v8a",
+  "engine": "micro-firefox-esr",
+  "displayServer": "xvfb-shm-bridge",
+  "audioBackend": "pulseaudio-unix-shm",
+  "glibcVersion": "2.36",
+  "widevineVersion": "4.10.3112.0",
+  "archiveName": "neostream_micro_runtime_arm64.tar.xz",
+  "archiveAssetPath": "neostream_micro_runtime_arm64.tar.xz",
+  "archiveBytes": 132972792,
+  "uncompressedBytes": 470324697,
+  "fileCount": 825,
+  "symlinkCount": 208,
+  "sha256": "f36633d1b4b99d8c9133fcb538203cbf99545976011bd8614990a55ed85f7302",
+  "zeroDebian": true,
+  "zeroProot": true,
+  "zeroXvnc": true,
+  "zeroTcpMedia": true,
+  "zeroFlagSecure": true,
+  "notes": "Real ARM64 Micro-Runtime extracted from Debian Bookworm Firefox ESR + Official Google Widevine CDM 4.10.3112.0 + Xvfb SHM + Zero-TCP PulseAudio."
+}
+

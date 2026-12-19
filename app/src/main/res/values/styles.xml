@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared Dark Automotive control styles (sizes come from values/ and values-sw1200dp/ dimens). -->
+<resources>
+    <style name="NeoStream.QsTile" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/ns_qs_tile_height</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/bg_qs_tile</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="NeoStream.QsTileIcon" parent="">
+        <item name="android:layout_width">@dimen/ns_qs_tile_icon</item>
+        <item name="android:layout_height">@dimen/ns_qs_tile_icon</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="NeoStream.QsTileLabel" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/ns_qs_tile_icon_gap</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">@dimen/ns_qs_tile_text</item>
+    </style>
+
+    <style name="NeoStream.QsSegment" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/bg_qs_segment_item</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/qs_segment_text</item>
+        <item name="android:textSize">@dimen/ns_qs_segment_text</item>
+    </style>
+
+    <style name="NeoStream.SplashButton" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/ns_splash_btn_height</item>
+        <item name="android:background">@drawable/bg_splash_button</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/ns_splash_btn_padding_h</item>
+        <item name="android:paddingEnd">@dimen/ns_splash_btn_padding_h</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">@dimen/ns_splash_btn_text</item>
+    </style>
+
+    <style name="NeoStream.HubBadge" parent="">
+        <item name="android:background">@drawable/bg_resume_badge</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">@dimen/hub_badge_padding_h</item>
+        <item name="android:paddingEnd">@dimen/hub_badge_padding_h</item>
+        <item name="android:paddingTop">@dimen/hub_badge_padding_v</item>
+        <item name="android:paddingBottom">@dimen/hub_badge_padding_v</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">@dimen/hub_badge_text</item>
+    </style>
+</resources>

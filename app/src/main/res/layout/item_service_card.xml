@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One Hub service tile (phones, portrait 2x2 and landscape 1x4). Included 4x per Hub layout.
+    Full-bleed: MainActivity puts the service gradient (bg_card_*.xml, same corner radius as the
+    card) on cardContent, and the card clips to its rounded outline -> one seamless brand surface.
+    The transparent logo/wordmark sits in a centred box of 78% x 48% of the tile and keeps its
+    own aspect ratio (fitCenter), so wide wordmarks and compact logos stay undistorted.
+    The EX5 (sw1200dp) variant lives in layout-sw1200dp/item_service_card.xml.
+-->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/hub_card_bg"
+    app:cardCornerRadius="@dimen/hub_card_corner"
+    app:cardElevation="0dp"
+    app:cardPreventCornerOverlap="false"
+    app:rippleColor="@color/qs_ripple"
+    app:strokeColor="@color/hub_card_stroke"
+    app:strokeWidth="@dimen/hub_card_stroke">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/cardContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@drawable/bg_hub_card_shade"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageView
+            android:id="@+id/ivServiceLogo"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:adjustViewBounds="false"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHeight_default="percent"
+            app:layout_constraintHeight_percent="0.48"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_default="percent"
+            app:layout_constraintWidth_percent="0.78" />
+
+        <TextView
+            android:id="@+id/tvResumeBadge"
+            style="@style/NeoStream.HubBadge"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/hub_badge_height"
+            android:layout_margin="@dimen/hub_badge_margin"
+            android:autoSizeMaxTextSize="@dimen/hub_badge_text"
+            android:autoSizeMinTextSize="8sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</com.google.android.material.card.MaterialCardView>

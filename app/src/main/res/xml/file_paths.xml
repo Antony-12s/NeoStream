@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- In-App Updater downloads: cacheDir/updates/NeoStream-v<version>.apk -->
+    <cache-path
+        name="updates"
+        path="updates/" />
+</paths>

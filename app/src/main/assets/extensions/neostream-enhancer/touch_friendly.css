@@ -1,0 +1,53 @@
+/*
+ * NeoStream Touch-Friendly Stylesheet (neostream-enhancer)
+ *
+ * Ergonomic tap targets for in-car (Geely EX5) and mobile touch screens.
+ *
+ * CRITICAL REGRESSION INVARIANT:
+ *   NEVER modify width, height, padding, pointer-events, or touch-action on
+ *   native web video timeline/scrubber/progress/slider elements so users can
+ *   directly touch and scrub the player timeline on Netflix, Disney+, HBO Max,
+ *   and Prime Video without obstruction or coordinate distortion.
+ */
+
+/* Enlarge general interactive navigation buttons while EXCLUDING player timelines/scrubbers */
+button:not([role="slider"]):not([class*="scrubber"]):not([class*="timeline"]):not([class*="progress"]):not([class*="seek"]):not([data-uia*="timeline"]):not([data-testid*="scrubber"]),
+a[role="button"]:not([role="slider"]):not([class*="scrubber"]):not([class*="timeline"]):not([class*="progress"]):not([class*="seek"]) {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+
+/* Preserve exact native geometry and direct drag responsiveness on all video scrubbers/timelines */
+[role="slider"],
+[class*="scrubber"],
+[class*="timeline"],
+[class*="seekbar"],
+[class*="seek-bar"],
+[data-uia*="timeline"],
+[data-uia*="scrubber"],
+input[type="range"] {
+  pointer-events: auto !important;
+  touch-action: pan-x !important;
+}
+
+/* Smooth momentum scrolling across catalog rows (APZ friendly) */
+html, body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Hide scrollbars for native streaming-app look */
+::-webkit-scrollbar {
+  width: 0px;
+  height: 0px;
+}
+
+/* Keep catalog hover effects cheap on touch displays. */
+@media (prefers-reduced-motion: no-preference) {
+  html.ns-browse-lite :is(.slider-item, .title-card, [data-testid="entity-card"], [data-testid="card"]) {
+    transition-duration: 80ms !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+}

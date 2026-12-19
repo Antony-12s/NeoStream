@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Geely EX5 car display (Flyme Auto E245, 2560x1600 @ 160 dpi -> smallestWidth ~1600dp).
+    At 160 dpi 1dp = 1px, so phone-sized touch targets would be tiny at arm's length: everything is
+    scaled up here for glance-and-tap use while seated. Phones never match sw1200dp.
+    Every dimen in values/dimens.xml must also exist here.
+-->
+<resources>
+    <!-- Floating gear (88-96dp) -->
+    <dimen name="ns_gear_size">92dp</dimen>
+    <dimen name="ns_gear_icon_size">46dp</dimen>
+
+    <!-- Quick Settings panel (P3-3) -->
+    <dimen name="ns_gear_panel_width">560dp</dimen>
+    <dimen name="ns_gear_panel_fallback_height">600dp</dimen>
+    <dimen name="ns_gear_panel_padding">26dp</dimen>
+    <dimen name="ns_gear_row_gap">22dp</dimen>
+    <dimen name="ns_gear_btn_gap">12dp</dimen>
+    <dimen name="ns_qs_corner">36dp</dimen>
+    <dimen name="ns_qs_title_text">26sp</dimen>
+    <dimen name="ns_qs_hint_text">16sp</dimen>
+    <dimen name="ns_qs_label_text">19sp</dimen>
+    <dimen name="ns_qs_tile_height">124dp</dimen>
+    <dimen name="ns_qs_tile_icon">44dp</dimen>
+    <dimen name="ns_qs_tile_text">20sp</dimen>
+    <dimen name="ns_qs_tile_corner">24dp</dimen>
+    <dimen name="ns_qs_tile_icon_gap">8dp</dimen>
+    <dimen name="ns_qs_segment_height">76dp</dimen>
+    <dimen name="ns_qs_segment_text">22sp</dimen>
+    <dimen name="ns_qs_segment_corner">22dp</dimen>
+    <dimen name="ns_qs_segment_inner_corner">17dp</dimen>
+    <dimen name="ns_qs_segment_inset">5dp</dimen>
+    <dimen name="ns_qs_switch_text">23sp</dimen>
+    <dimen name="ns_qs_switch_icon">40dp</dimen>
+    <dimen name="ns_qs_compact_btn_height">60dp</dimen>
+
+    <!-- Center Play/Pause (120-140dp) -->
+    <dimen name="ns_center_btn_size">132dp</dimen>
+    <dimen name="ns_center_icon_size">64dp</dimen>
+    <dimen name="ns_center_icon_padding">34dp</dimen>
+
+    <!-- Double-tap seek feedback -->
+    <dimen name="ns_seek_text">34sp</dimen>
+    <dimen name="ns_seek_chevron_size">52dp</dimen>
+    <dimen name="ns_seek_text_gap">10dp</dimen>
+    <dimen name="ns_seek_ripple_size">280dp</dimen>
+
+    <!-- In-app pill toast -->
+    <dimen name="ns_pill_text">23sp</dimen>
+    <dimen name="ns_pill_padding_h">34dp</dimen>
+    <dimen name="ns_pill_padding_v">16dp</dimen>
+    <dimen name="ns_pill_margin_bottom">56dp</dimen>
+
+    <!-- Splash / recovery overlay -->
+    <dimen name="ns_splash_logo_width">360dp</dimen>
+    <dimen name="ns_splash_logo_height">224dp</dimen>
+    <dimen name="ns_splash_progress">56dp</dimen>
+    <dimen name="ns_splash_text">26sp</dimen>
+    <dimen name="ns_splash_btn_height">80dp</dimen>
+    <dimen name="ns_splash_btn_text">24sp</dimen>
+    <dimen name="ns_splash_btn_padding_h">40dp</dimen>
+    <dimen name="ns_splash_gap">32dp</dimen>
+
+    <!-- Stats HUD badge (16-18sp) -->
+    <dimen name="ns_stats_text">17sp</dimen>
+    <dimen name="ns_stats_margin">16dp</dimen>
+    <dimen name="ns_stats_padding_h">16dp</dimen>
+    <dimen name="ns_stats_padding_v">8dp</dimen>
+
+    <!-- Hub (P1-7): 2x2 big 16:10-friendly automotive cards -->
+    <dimen name="hub_padding">64dp</dimen>
+    <dimen name="hub_grid_gap">32dp</dimen>
+    <dimen name="hub_title_text">44sp</dimen>
+    <dimen name="hub_tagline_text">24sp</dimen>
+    <dimen name="hub_header_gap">36dp</dimen>
+    <dimen name="hub_card_corner">36dp</dimen>
+    <dimen name="hub_card_stroke">2dp</dimen>
+    <dimen name="hub_card_stroke_focus">5dp</dimen>
+    <dimen name="hub_badge_text">22sp</dimen>
+    <dimen name="hub_badge_padding_h">22dp</dimen>
+    <dimen name="hub_badge_padding_v">10dp</dimen>
+    <dimen name="hub_badge_margin">22dp</dimen>
+    <dimen name="hub_badge_height">52dp</dimen>
+    <dimen name="hub_portrait_row_height">340dp</dimen>
+    <dimen name="hub_landscape_row_height">400dp</dimen>
+
+    <!-- Hub update bar (sits right-aligned in the header row on the car display) -->
+    <dimen name="hub_update_bar_margin_top">0dp</dimen>
+    <dimen name="hub_update_btn_height">64dp</dimen>
+    <dimen name="hub_update_btn_padding_h">30dp</dimen>
+    <dimen name="hub_update_text">22sp</dimen>
+    <dimen name="hub_update_gap">20dp</dimen>
+    <dimen name="hub_update_dot">14dp</dimen>
+    <dimen name="hub_update_status_max_width">560dp</dimen>
+
+    <!-- Update dialog (Dark Automotive, arm's-length touch targets) -->
+    <dimen name="upd_dialog_width">780dp</dimen>
+    <dimen name="upd_dialog_padding">40dp</dimen>
+    <dimen name="upd_corner">34dp</dimen>
+    <dimen name="upd_title_text">32sp</dimen>
+    <dimen name="upd_body_text">23sp</dimen>
+    <dimen name="upd_hint_text">18sp</dimen>
+    <dimen name="upd_gap">22dp</dimen>
+    <dimen name="upd_notes_max_height">300dp</dimen>
+    <dimen name="upd_progress_height">12dp</dimen>
+    <dimen name="upd_btn_height">80dp</dimen>
+    <dimen name="upd_btn_text">24sp</dimen>
+    <dimen name="upd_btn_padding_h">36dp</dimen>
+</resources>
