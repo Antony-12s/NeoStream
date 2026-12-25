@@ -1,0 +1,1 @@
+12-20 18:08:24.737  6261  6261 I Ex5Lab  : CADENCE periodNs=10000060365 callbacks=578 rates=[24, 25, 30, 60] counts=[232, 242, 290, 578]

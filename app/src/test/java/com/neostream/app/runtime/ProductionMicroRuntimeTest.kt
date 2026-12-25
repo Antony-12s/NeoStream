@@ -9,6 +9,20 @@ import java.io.File
 
 class ProductionMicroRuntimeTest {
 
+    @Test fun bundledBrowserFonts() {
+        val folder = File(resolveAppMainDir(),"assets/luma_fonts")
+        for (name in listOf("notosansthai","inter")) {
+            assertTrue(File(folder,"$name.ttf").length() > 100000)
+            assertTrue(File(folder,"$name-OFL.txt").readText().contains("SIL OPEN FONT LICENSE"))
+        }
+        val css = FirefoxProfileConfigBuilder.buildUserContentCss()
+        assertTrue(css.contains("Noto Sans Thai"))
+        assertTrue(css.contains("Inter"))
+        assertFalse(css.contains("::cue"))
+        assertTrue(css.contains("icon"))
+        assertTrue(FirefoxProfileConfigBuilder.buildUserJs().contains("font.name.sans-serif.th"))
+    }
+
     private fun resolveAppMainDir(): File {
         return listOf(File("src/main"), File("app/src/main")).firstOrNull { it.isDirectory }
             ?: error("Could not locate app/src/main")

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NeoStream</string>
+    <string name="app_name">LumaPlay</string>
 
     <!-- Stats -->
     <string name="stats_title">Engine &amp; Diagnostics</string>
@@ -17,7 +17,7 @@
     <string name="upd_new_badge">มีเวอร์ชันใหม่</string>
     <string name="upd_no_release">ยังไม่มีเวอร์ชันใหม่บน GitHub (คุณใช้เวอร์ชันล่าสุดแล้ว)</string>
     <string name="upd_up_to_date">คุณใช้เวอร์ชันล่าสุดแล้ว (v%1$s)</string>
-    <string name="upd_no_apk">พบ %1$s แต่ยังไม่มีไฟล์ NeoStream-v*.apk แนบไว้</string>
+    <string name="upd_no_apk">พบ %1$s แต่ยังไม่มีไฟล์ LumaPlay-v*.apk แนบไว้</string>
     <string name="upd_check_failed">%1$s</string>
     <string name="upd_dialog_title">มีเวอร์ชันใหม่พร้อมอัปเดต</string>
     <string name="upd_dialog_versions">v%1$s  →  v%2$s</string>
@@ -35,7 +35,7 @@
     <string name="upd_ready">ดาวน์โหลดและตรวจสอบเรียบร้อย ✓ กำลังเปิดตัวติดตั้งของระบบ…</string>
     <string name="upd_failed_title">อัปเดตไม่สำเร็จ</string>
     <string name="upd_installer_failed">เปิดตัวติดตั้งของระบบไม่ได้</string>
-    <string name="upd_need_permission">ต้องอนุญาตให้ NeoStream ติดตั้งแอปก่อน: เปิด \"ติดตั้งแอปที่ไม่รู้จัก\" (Install unknown apps) ให้ NeoStream แล้วกลับมากด \"ติดตั้งตอนนี้\"</string>
+    <string name="upd_need_permission">ต้องอนุญาตให้ LumaPlay ติดตั้งแอปก่อน: เปิด \"ติดตั้งแอปที่ไม่รู้จัก\" (Install unknown apps) ให้ LumaPlay แล้วกลับมากด \"ติดตั้งตอนนี้\"</string>
     <string name="upd_need_permission_adb">จอรถที่ซ่อนเมนูนี้: ปลดสิทธิ์ผ่าน ADB ครั้งเดียวได้\nadb shell appops set --user %1$d com.neostream.app REQUEST_INSTALL_PACKAGES allow</string>
 
     <!-- Player -->

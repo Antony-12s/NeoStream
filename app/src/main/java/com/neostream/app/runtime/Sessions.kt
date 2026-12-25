@@ -39,7 +39,9 @@ object Sessions {
         } else if (t.currentTimeSec >= 15) {
             val point = JSONObject().put("url",t.url).put("title",t.title.take(100))
                 .put("position",t.currentTimeSec).put("duration",t.durationSec)
-            options(c).edit().putString(key,point.toString()).apply()
+            val store = options(c)
+            val encoded = point.toString()
+            if (encoded != store.getString(key,null)) store.edit().putString(key,encoded).apply()
         }
     }
 

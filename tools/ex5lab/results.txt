@@ -1,0 +1,14 @@
+12-20 17:48:58.108  5647  5676 I Ex5Lab  : fps=24 output=1920x1080 gain=0.52 enhanced=true n=72 cpuMs=5.924263472222222 medianMs=6.593516 p95Ms=9.496687 over=0
+12-20 17:49:01.609  5647  5676 I Ex5Lab  : fps=24 output=1920x1080 gain=0.0 enhanced=false n=72 cpuMs=6.148194527777778 medianMs=6.255704 p95Ms=9.118191 over=0
+12-20 17:49:05.112  5647  5676 I Ex5Lab  : fps=24 output=1920x1080 gain=0.0 enhanced=false n=72 cpuMs=5.69759825 medianMs=6.353501 p95Ms=8.482042 over=0
+12-20 17:49:08.614  5647  5676 I Ex5Lab  : fps=24 output=1920x1080 gain=0.52 enhanced=true n=72 cpuMs=5.938741458333333 medianMs=6.54792 p95Ms=9.32523 over=0
+12-20 17:49:12.117  5647  5676 I Ex5Lab  : fps=24 output=1920x1080 gain=0.52 enhanced=true n=72 cpuMs=6.231506083333334 medianMs=6.858369 p95Ms=9.743219 over=0
+12-20 17:49:15.619  5647  5676 I Ex5Lab  : fps=24 output=1920x1080 gain=0.0 enhanced=false n=72 cpuMs=6.353134597222223 medianMs=6.383841 p95Ms=23.796339 over=1
+12-20 17:49:15.619  5647  5676 I Ex5Lab  : DONE
+12-20 17:49:23.259  5709  5736 I Ex5Lab  : fps=60 output=1920x1080 gain=0.52 enhanced=true n=72 cpuMs=4.963567486111111 medianMs=7.216995 p95Ms=9.312735 over=1
+12-20 17:49:24.661  5709  5736 I Ex5Lab  : fps=60 output=1920x1080 gain=0.0 enhanced=false n=72 cpuMs=4.534948986111111 medianMs=15.282765 p95Ms=17.184822 over=8
+12-20 17:49:26.062  5709  5736 I Ex5Lab  : fps=60 output=1920x1080 gain=0.0 enhanced=false n=72 cpuMs=4.5684843611111114 medianMs=13.238849 p95Ms=15.077809 over=2
+12-20 17:49:27.463  5709  5736 I Ex5Lab  : fps=60 output=1920x1080 gain=0.52 enhanced=true n=72 cpuMs=5.353413194444444 medianMs=11.252897 p95Ms=13.089419 over=0
+12-20 17:49:28.864  5709  5736 I Ex5Lab  : fps=60 output=1920x1080 gain=0.52 enhanced=true n=72 cpuMs=5.258519083333334 medianMs=10.92077 p95Ms=12.597739 over=3
+12-20 17:49:30.266  5709  5736 I Ex5Lab  : fps=60 output=1920x1080 gain=0.0 enhanced=false n=72 cpuMs=4.679411305555556 medianMs=10.151918 p95Ms=11.37413 over=0
+12-20 17:49:30.266  5709  5736 I Ex5Lab  : DONE

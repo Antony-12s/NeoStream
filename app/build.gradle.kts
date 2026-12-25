@@ -72,7 +72,7 @@ android {
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             } else {
-                logger.warn("NeoStream: keystore.properties not found -> release APK will be UNSIGNED.")
+                logger.warn("LumaPlay: keystore.properties not found -> release APK will be UNSIGNED.")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -119,13 +119,13 @@ android {
         disable += listOf("ExpiredTargetSdkVersion")
     }
 
-    // Output names: NeoStream-v1.0.0.apk (release) / NeoStream-v1.0.0-debug.apk (debug).
+    // Output names: LumaPlay-v1.0.0.apk (release) / LumaPlay-v1.0.0-debug.apk (debug).
     applicationVariants.all {
         val variant = this
         outputs.all {
             val suffix = if (variant.buildType.name == "release") "" else "-${variant.buildType.name}"
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                "NeoStream-v${variant.versionName}$suffix.apk"
+                "LumaPlay-v${variant.versionName}$suffix.apk"
         }
     }
 }

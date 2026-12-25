@@ -73,15 +73,15 @@ object GitHubUpdater {
     private const val READ_TIMEOUT_MS = 30_000
     private const val BUFFER_SIZE = 64 * 1024
 
-    private val APK_STRICT = Regex("""^NeoStream-v\d+\.\d+\.\d+\.apk$""", RegexOption.IGNORE_CASE)
-    private val APK_LOOSE = Regex("""^NeoStream-v.*\.apk$""", RegexOption.IGNORE_CASE)
+    private val APK_STRICT = Regex("""^(?:LumaPlay|NeoStream)-v\d+\.\d+\.\d+\.apk$""", RegexOption.IGNORE_CASE)
+    private val APK_LOOSE = Regex("""^(?:LumaPlay|NeoStream)-v.*\.apk$""", RegexOption.IGNORE_CASE)
     private val HEX64 = Regex("""(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])""")
 
     val latestReleaseUrl: String
         get() = "https://api.github.com/repos/${BuildConfig.UPDATE_GITHUB_REPO}/releases/latest"
 
     private val userAgent: String
-        get() = "NeoStream-Android/${BuildConfig.VERSION_NAME}"
+        get() = "LumaPlay-Android/${BuildConfig.VERSION_NAME}"
 
     // ------------------------------------------------------------------ check
 
@@ -189,7 +189,7 @@ object GitHubUpdater {
     // ------------------------------------------------------------------ download
 
     /**
-     * Streams the APK into cacheDir/updates/NeoStream-v<target>.apk with progress, then verifies
+     * Streams the APK into cacheDir/updates/LumaPlay-v<target>.apk with progress, then verifies
      * size + SHA-256 + package. Cancellation (coroutine cancel) deletes the partial file.
      */
     suspend fun downloadAndVerify(
@@ -208,7 +208,7 @@ object GitHubUpdater {
                     "กรุณาลบไฟล์หรือแอปที่ไม่ใช้ แล้วลองใหม่"
             )
         }
-        val target = File(dir, "NeoStream-v${info.version}.apk")
+        val target = File(dir, "LumaPlay-v${info.version}.apk")
         val part = File(dir, target.name + ".part")
         target.delete(); part.delete()
 
@@ -309,7 +309,7 @@ object GitHubUpdater {
         val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
             ?: throw UpdateException("ไฟล์ APK เสียหาย (อ่านข้อมูลแพ็กเกจไม่ได้)")
         if (archive.packageName != TARGET_PACKAGE) {
-            throw UpdateException("ไฟล์นี้ไม่ใช่ NeoStream (${archive.packageName})")
+            throw UpdateException("ไฟล์นี้ไม่ใช่ LumaPlay (${archive.packageName})")
         }
         val newCode = PackageInfoCompat.getLongVersionCode(archive)
         if (newCode <= BuildConfig.VERSION_CODE.toLong()) {

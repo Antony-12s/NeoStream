@@ -32,14 +32,24 @@ object FirefoxProfileConfigBuilder {
         resolver: RuntimePathResolver,
         bridgePort: Int,
         initialUiScalePercent: Int,
-        mobileUiEnabled: Boolean = true
+        mobileUiEnabled: Boolean = true,
+        highRefresh: Boolean = false
     ) {
         resolver.ensureRuntimeDirectories()
         val startNs = System.nanoTime()
         val written = mutableListOf<String>()
 
+        // Install in the Linux runtime, never in Android system directories.
+        val faces = File(resolver.runtimeRoot, "usr/share/fonts/truetype/lumaplay")
+        for (name in listOf("inter.ttf", "notosansthai.ttf", "inter-OFL.txt", "notosansthai-OFL.txt")) {
+            runCatching {
+                val bytes = context.assets.open("luma_fonts/$name").use { it.readBytes() }
+                if (HashedFileWriter.writeIfChanged(File(faces,name), bytes)) written += name
+            }.onFailure { android.util.Log.w("LumaFonts","Using runtime fallback for $name",it) }
+        }
+
         // 1. Write user.js only if its SHA-256 changed (preserves cookies/storage in profileDir)
-        if (HashedFileWriter.writeTextIfChanged(File(resolver.profileDir, "user.js"), buildUserJs(WIDEVINE_VERSION))) {
+        if (HashedFileWriter.writeTextIfChanged(File(resolver.profileDir, "user.js"), buildUserJs(WIDEVINE_VERSION, highRefresh))) {
             written += "user.js"
         }
 
@@ -74,7 +84,7 @@ object FirefoxProfileConfigBuilder {
         )
     }
 
-    fun buildUserJs(widevineVersion: String = WIDEVINE_VERSION): String {
+    fun buildUserJs(widevineVersion: String = WIDEVINE_VERSION, highRefresh: Boolean = false): String {
         val escapedUa = DESKTOP_USER_AGENT.replace("\\", "\\\\").replace("\"", "\\\"")
         val escapedWv = widevineVersion.replace("\\", "\\\\").replace("\"", "\\\"")
         return buildString {
@@ -82,6 +92,12 @@ object FirefoxProfileConfigBuilder {
             appendLine("""user_pref("general.useragent.override", "$escapedUa");""")
             appendLine("""user_pref("general.platform.override", "$DESKTOP_PLATFORM");""")
             appendLine("""user_pref("general.oscpu.override", "$DESKTOP_OSCPU");""")
+            appendLine("""user_pref("font.default.th", "sans-serif");""")
+            appendLine("""user_pref("font.default.x-western", "sans-serif");""")
+            appendLine("""user_pref("font.name.sans-serif.th", "Noto Sans Thai");""")
+            appendLine("""user_pref("font.name.sans-serif.x-western", "Inter");""")
+            appendLine("""user_pref("font.name-list.sans-serif.th", "Noto Sans Thai, Inter, Waree");""")
+            appendLine("""user_pref("font.name-list.sans-serif.x-western", "Inter, Noto Sans Thai, DejaVu Sans");""")
             appendLine("""user_pref("intl.accept_languages", "th-TH, th, en-US, en");""")
             appendLine("""user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);""")
             appendLine()
@@ -96,7 +112,7 @@ object FirefoxProfileConfigBuilder {
             appendLine("""user_pref("media.gmp-manager.url", "");""")
             appendLine("""user_pref("media.gmp.trial-create.enabled", false);""")
             appendLine()
-            appendLine("// Media decoding & low-heat 30fps software WebRender tuning")
+            appendLine("// Media decoding & selectable software WebRender tuning")
             appendLine("""user_pref("media.ffmpeg.enabled", true);""")
             appendLine("""user_pref("media.rdd-process.enabled", true);""")
             appendLine("""user_pref("media.utility-process.enabled", true);""")
@@ -128,10 +144,7 @@ object FirefoxProfileConfigBuilder {
             appendLine("""user_pref("gfx.x11-egl.force-disabled", true);""")
             appendLine("""user_pref("widget.dmabuf.force-enabled", false);""")
             appendLine("""user_pref("media.hardware-video-decoding.enabled", false);""")
-            // P1-2 (measured on S20 FE, Netflix 1080p): 60 Hz refresh driver = ~178% total CPU vs
-            // the ~138-140% baseline (> +25% budget), with no pacing gain because the x11bridge
-            // caps SHM capture at 30 fps anyway (p50 33.6 ms / p95 ~38-40 ms). Kept at 30.
-            appendLine("""user_pref("layout.frame_rate", 30);""")
+            appendLine("""user_pref("layout.frame_rate", ${if (highRefresh) 60 else 30});""")
             appendLine("""user_pref("general.smoothScroll", true);""")
             appendLine("""user_pref("general.smoothScroll.mouseWheel.durationMaxMS", 120);""")
             appendLine("""user_pref("general.smoothScroll.mouseWheel.durationMinMS", 60);""")
@@ -144,12 +157,15 @@ object FirefoxProfileConfigBuilder {
             appendLine("""user_pref("ui.prefersReducedMotion", 1);""")
             appendLine("""user_pref("toolkit.cosmeticAnimations.enabled", false);""")
             appendLine("""user_pref("browser.tabs.animate", false);""")
-            appendLine("""user_pref("browser.cache.disk.enable", false);""")
-            appendLine("""user_pref("browser.cache.disk.capacity", 0);""")
+            appendLine("""user_pref("browser.cache.disk.enable", true);""")
+            appendLine("""user_pref("browser.cache.disk.smart_size.enabled", false);""")
+            appendLine("""user_pref("browser.cache.disk.capacity", 98304);""")
             appendLine("""user_pref("browser.cache.offline.enable", false);""")
             appendLine("""user_pref("browser.cache.memory.enable", true);""")
-            appendLine("""user_pref("browser.cache.memory.capacity", 32768);""")
+            appendLine("""user_pref("browser.cache.memory.capacity", 4096);""")
             appendLine("""user_pref("media.memory_cache_max_size", 24576);""")
+            appendLine("""user_pref("browser.sessionhistory.max_total_viewers", 0);""")
+            appendLine("""user_pref("image.mem.surfacecache.max_size_kb", 32768);""")
             appendLine("""user_pref("browser.tabs.unloadOnLowMemory", true);""")
             appendLine("""user_pref("browser.link.open_newwindow", 1);""")
             appendLine("""user_pref("browser.link.open_newwindow.override.external", 1);""")
@@ -197,6 +213,9 @@ object FirefoxProfileConfigBuilder {
 
     fun buildUserChromeCss(): String {
         return """
+            :root, menu, menuitem, tooltip, textbox {
+              font-family: "Inter", "Noto Sans Thai", sans-serif !important;
+            }
             #TabsToolbar,
             #titlebar,
             #nav-bar,
@@ -223,7 +242,16 @@ object FirefoxProfileConfigBuilder {
     }
 
     fun buildUserContentCss(): String {
-        return "*, *::before, *::after { cursor: none !important; }\n"
+        return """
+            *, *::before, *::after { cursor: none !important; }
+            @-moz-document domain("netflix.com"), domain("disneyplus.com"),
+                           domain("max.com"), domain("hbomax.com"), domain("primevideo.com") {
+              :is(body,button,input,textarea,select,option,label,h1,h2,h3,h4,nav a,
+                  [role="heading"],[role="menuitem"],[data-uia="title-info-title"]):not([class*="icon" i],[role="img"],[class*="glyph" i]) {
+                font-family: "Inter", "Noto Sans Thai", "Waree", sans-serif !important;
+              }
+            }
+        """.trimIndent() + "\n"
     }
 
     fun buildWidevineManifestJson(version: String = WIDEVINE_VERSION): String {

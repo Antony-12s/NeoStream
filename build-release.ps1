@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  One-command NeoStream release build.
+  One-command LumaPlay release build.
 
 .DESCRIPTION
   1. (optional) bumps version.properties  (-BumpPatch / -BumpMinor / -BumpMajor)
   2. gradlew assembleRelease  (signed with keystore\neostream-release.jks via keystore.properties)
-  3. copies NeoStream-v<ver>.apk into .\releases\
-  4. writes NeoStream-v<ver>.apk.sha256 next to it (sha256sum format)
+  3. copies LumaPlay-v<ver>.apk into .\releases\
+  4. writes LumaPlay-v<ver>.apk.sha256 next to it (sha256sum format)
   5. runs apksigner verify --print-certs
 
 .EXAMPLE
@@ -65,7 +65,7 @@ if ($bumped) {
     Write-Host "Version bumped -> $versionName (code $versionCode)" -ForegroundColor Cyan
 }
 
-Write-Host "Building NeoStream v$versionName (versionCode $versionCode) ..." -ForegroundColor Cyan
+Write-Host "Building LumaPlay v$versionName (versionCode $versionCode) ..." -ForegroundColor Cyan
 $tasks = @()
 if ($Clean) { $tasks += 'clean' }
 $tasks += ':app:assembleRelease'
@@ -75,7 +75,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "assembleRelease failed (exit $LASTEXITCODE)"
 }
 
-$apkName = "NeoStream-v$versionName.apk"
+$apkName = "LumaPlay-v$versionName.apk"
 $built = Join-Path $root "app\build\outputs\apk\release\$apkName"
 if (-not (Test-Path $built)) { throw "Expected output not found: $built" }
 

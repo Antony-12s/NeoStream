@@ -95,6 +95,91 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     /** Xvfb canvas chosen once from the device profile (Phone = 1600, Automotive = 1600 ceiling). */
+    private val meter = RuntimeMeter()
+    private var meterText = "CPU … • PSS …"
+    private var sampleJob: kotlinx.coroutines.Job? = null
+    private var lastSample = 0L
+    private var lastStatsLog = 0L
+    private val pressure = PlaybackPressure()
+    private fun captureTarget() = pressure.target(
+        videoRate.limit(mode == "fast", framePipeline.hot), startup.active, framePipeline.hot)
+    private val startup = StartupBuffer()
+    private var waitingButton: TextView? = null
+    private fun cancelStartup() {
+        startup.cancel()
+        waitingButton?.visibility = View.GONE
+    }
+
+    private fun skipStartup() {
+        if (!startup.active || !startup.confirmed) return
+        cancelStartup()
+        resumeVideoIfPaused("startup-skip")
+        syncCaptureLimit()
+    }
+
+    private fun handleStartup(t: PlaybackTelemetry, now: Long) {
+        if (service != StreamingService.NETFLIX) return
+        val allowed = options.getBoolean("netflix.prepare",true) && !offline && hasWindowFocus() &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing
+        when (startup.update(t, now, allowed)) {
+            StartupBuffer.Action.PAUSE -> {
+                if (!pauseVideoIfPlaying("startup")) cancelStartup()
+            }
+            StartupBuffer.Action.RESUME -> resumeVideoIfPaused("startup-ready")
+            StartupBuffer.Action.NONE -> Unit
+        }
+        if (!startup.active || !startup.confirmed) {
+            waitingButton?.visibility = View.GONE
+            return
+        }
+        val button = waitingButton ?: TextView(this).apply {
+            setBackgroundResource(R.drawable.bg_capsule)
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 18f
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad*2,pad,pad*2,pad)
+            isFocusable = true
+            setOnClickListener { skipStartup() }
+            hudSafeContainer.addView(this, FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply { topMargin = pad })
+            waitingButton = this
+        }
+        val seconds = startup.remaining(now)
+        button.text = if (seconds > 0) "เตรียมภาพ HD อีก $seconds วิ  •  ▶ เล่นเลย" else "กำลังรอข้อมูล  •  ▶ เล่นเลย"
+        button.visibility = View.VISIBLE
+    }
+
+    private val videoRate = PlaybackRate()
+    private var mode = "original"
+    private var filterLevel = 1
+    private var fullHdOutput = false
+
+    private fun updateOutput(w: Int, h: Int) {
+        val next = com.neostream.app.engine.Upscale.useFullHdBuffer(w,h,mode == "eco",filterLevel)
+        if (next == fullHdOutput) return
+        fullHdOutput = next
+        if (next) surfaceView.holder.setFixedSize(1920,1080) else surfaceView.holder.setSizeFromLayout()
+    }
+
+    private fun chooseFilter() {
+        val labels = arrayOf("ปิด • ขยายแบบเดิม", "อัตโนมัติ • ลดบล็อกและเพิ่มความคม", "คมขึ้น • เน้นขอบ")
+        android.app.AlertDialog.Builder(this).setTitle("ความคมภาพ GPU • ${service.displayName}")
+            .setSingleChoiceItems(labels, filterLevel) { dialog, i ->
+                filterLevel = i
+                options.edit().putInt("gpu.detail." + service.id, i).apply()
+                updateOutput(surfaceView.width,surfaceView.height)
+                framePipeline.setFilter(i)
+                dialog.dismiss()
+            }.setNegativeButton("ยกเลิก",null).show()
+    }
+    private var fullCanvas = 0
+    private fun selectCanvas() {
+        canvasSize = when (mode) {
+            "original" -> fullCanvas
+            "fhd" -> 1920
+            else -> minOf(fullCanvas, 1280)
+        }
+    }
+
     private var canvasSize: Int = MicroRuntimeManager.DEFAULT_CANVAS_SIZE
 
     /** Automotive / EX5 profile (drives the A1 Min-720p viewport rule in [ViewportSizing]). */
@@ -292,7 +377,8 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             val hot = (getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: 0) >= 3
             if (hot != framePipeline.hot) {
                 framePipeline.hot = hot
-                showPill(if (hot) "เครื่องร้อน • ลดการแสดงผลเหลือ 20 fps" else "กลับสู่ 30 fps")
+                syncCaptureLimit()
+                showPill(if (hot) "เครื่องร้อน • ลดการแสดงผลเหลือ 20 fps" else "กลับสู่ ${framePipeline.targetFps} fps")
             }
         }
         val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
@@ -334,9 +420,10 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     private fun showTools() {
         val remaining = ((sleepAt - SystemClock.elapsedRealtime() + 59999) / 60000).coerceAtLeast(0)
+        val prepare = if (options.getBoolean("netflix.prepare",true)) "เปิด" else "ปิด"
         val timer = if (remaining > 0) "หยุดใน $remaining นาที" else "ตั้งเวลาหยุดเล่น"
         android.app.AlertDialog.Builder(this).setTitle(service.displayName)
-            .setItems(arrayOf(timer,"คำบรรยาย","ข้อมูลการเล่น","แสดงหรือซ่อนสถิติบนจอ")) { _,i ->
+            .setItems(arrayOf(timer,"คำบรรยาย","ข้อมูลการเล่น","แสดงหรือซ่อนสถิติบนจอ","โหมดภาพ","ความคมภาพ GPU","เตรียมภาพ Netflix อัตโนมัติ • $prepare")) { _,i ->
                 when (i) {
                     0 -> android.app.AlertDialog.Builder(this).setTitle("หยุดเล่นและกลับหน้าหลัก")
                         .setItems(arrayOf("ยกเลิกเวลา","15 นาที","30 นาที","60 นาที")) { _,j ->
@@ -346,7 +433,35 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                         }.show()
                     1 -> subtitles()
                     2 -> diagnostics()
-                    else -> toggleStatsHud()
+                    3 -> toggleStatsHud()
+                    4 -> chooseRenderMode()
+                    5 -> chooseFilter()
+                    else -> {
+                        val enabled = !options.getBoolean("netflix.prepare",true)
+                        options.edit().putBoolean("netflix.prepare",enabled).apply()
+                        showPill(if (enabled) "เปิดเตรียมภาพสำหรับเรื่องถัดไป" else "ปิดเตรียมภาพอัตโนมัติแล้ว")
+                    }
+                }
+            }.show()
+    }
+
+    private fun chooseRenderMode() {
+        val modes = listOf("eco", "original", "fast", "fhd")
+        val labels = arrayOf("ประหยัด • Firefox 720p / GPU สูงสุด 1080p",
+            "ขนาดเดิม • 30 fps", "ปรับตามวิดีโอ • ไม่เกิน 1280 px / สูงสุด 60 fps",
+            "ทดลอง • Firefox 1080p อาจกระตุกบนรถ")
+        var choice = mode
+        android.app.AlertDialog.Builder(this).setTitle("โหมดภาพ • ${service.displayName}")
+            .setSingleChoiceItems(labels, modes.indexOf(mode)) { _, i -> choice = modes[i] }
+            .setNegativeButton("ยกเลิก", null)
+            .setPositiveButton("ใช้และเปิดบริการใหม่") { _, _ ->
+                if (choice != mode && !isRecovering) {
+                    mode = choice
+                    updateOutput(surfaceView.width,surfaceView.height)
+                    options.edit().putString("render.mode." + service.id, mode).apply()
+                    selectCanvas()
+                    recoveryAttempts = 0
+                    startRecovery("render mode")
                 }
             }.show()
     }
@@ -371,13 +486,40 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             }.setNegativeButton("ใช้ครั้งถัดไป",null).show()
     }
 
+    private val history = java.util.ArrayDeque<String>()
+
+    private fun samplePerformance() {
+        val now = SystemClock.elapsedRealtime()
+        val visible = tvStatsHudBadge.visibility == View.VISIBLE
+        if ((!visible && !isPlayerActive) || now - lastSample < (if (visible) 3000L else 10000L) ||
+            sampleJob?.isActive == true || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        lastSample = now
+        sampleJob = lifecycleScope.launch {
+            meterText = kotlinx.coroutines.withContext(Dispatchers.IO) { meter.read() }
+            val t = lastTelemetry
+            val buffer = if (t.bufferedSec >= 0) "${t.bufferedSec}s" else "—"
+            val line = "${now/1000}s • $meterText • ${framePipeline.lastMeasuredFps.toInt()} fps • buf $buffer • ${t.resolutionLabel}"
+            if (history.size >= 60) history.removeFirst()
+            history.addLast(line)
+        }
+    }
+
     private fun diagnostics() {
         val t = lastTelemetry
         val ram = android.app.ActivityManager.MemoryInfo()
         getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(ram)
         val info = listOf(
+            "${service.displayName} • $mode • GPU $filterLevel",
+            meterText,
+            "GL บางส่วน ${framePipeline.partialUploads} • เต็ม ${framePipeline.fullUploads} • ข้าม ${framePipeline.skippedPublications}",
             "Engine   " + if (MicroRuntimeManager.isEngineRunning()) "Running" else "Stopped",
             "Video   " + t.resolutionLabel + "   " + framePipeline.lastMeasuredFps.toInt() + " fps",
+            "Video estimate   ${videoRate.estimate} fps • Limit ${framePipeline.targetFps} fps",
+            "Renderer   " + if (framePipeline.gpuActive) "OpenGL ES 3" else "Canvas",
+            "GPU output   ${surfaceView.holder.surfaceFrame.width()}×${surfaceView.holder.surfaceFrame.height()}",
+            "Surface input   ${framePipeline.lastShmWidth}×${framePipeline.lastShmHeight}",
+            "Browser buffer   " + if (t.bufferedSec < 0) "—" else "${t.bufferedSec} s",
+            "ลดงานแสดงผล   " + if (pressure.easing) "ชั่วคราว • คงจังหวะภาพ" else "ปกติ",
             "Dropped   " + t.droppedFrames + " / " + t.totalFrames,
             "Audio backlog   " + directAudioEngine.lastBacklogMs.toInt() + " ms",
             "RAM ว่าง   " + ram.availMem / 1048576 + " MB",
@@ -385,13 +527,18 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             "Thermal limit   " + if (framePipeline.hot) "20 fps" else "ปกติ"
         )
         android.app.AlertDialog.Builder(this).setTitle("ข้อมูลการเล่น")
-            .setMessage(info.joinToString("\n")).setPositiveButton("ปิด",null).show()
+            .setMessage(info.joinToString("\n")).setNeutralButton("ประวัติ") { _,_ ->
+                val rows = history.toList().asReversed().ifEmpty { listOf("รอข้อมูลระหว่างเล่น") }
+                android.app.AlertDialog.Builder(this).setTitle("ย้อนหลัง • วินาทีตั้งแต่เปิดเครื่อง")
+                    .setItems(rows.toTypedArray(),null).setPositiveButton("ปิด",null).show()
+            }.setPositiveButton("ปิด",null).show()
     }
 
     private val statsRefreshRunnable = object : Runnable {
         override fun run() {
             if (!isFinishing && !isDestroyed) {
                 healthTick()
+                samplePerformance()
                 refreshStatsHud()
                 mainHandler.postDelayed(this, 1000L)
             }
@@ -421,7 +568,11 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             this, settingsStore.forceEx5SafeArea, resolver.detectedUserId
         )
 
+        fullCanvas = canvasSize
         service = StreamingService.fromId(intent.getStringExtra(EXTRA_SERVICE_ID))
+        mode = options.getString("render.mode." + service.id, options.getString("render.mode", null))
+            ?: if (isAutomotiveProfile) "eco" else "original"
+        selectCanvas()
         launchUrl = intent.getStringExtra(EXTRA_CONTENT_URL)?.takeIf { it.isNotBlank() } ?: service.homeUrl
         contentUrl = launchUrl
         contentTitle = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: service.displayName
@@ -443,6 +594,9 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setupNativeImeBridge()
         setupMediaSessionAndAudio()
         setupPipelineAndTouch()
+        filterLevel = options.getInt("gpu.detail." + service.id, options.getInt("gpu.detail",1)).coerceIn(0,2)
+        framePipeline.setFilter(filterLevel)
+        surfaceView.addOnLayoutChangeListener { v,_,_,_,_,_,_,_,_ -> updateOutput(v.width,v.height) }
         setupZeroTcpUiStateCallbacks()
         setupFloatingGearControls()
         setupSplashActions()
@@ -652,6 +806,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         // A recovery is always a cold start: a stale frame from the dying engine must not be able
         // to dismiss the overlay through the instant-attach shortcut; wait for the new PAGE_READY.
         instantAttach = false
+        videoRate.reset()
         framePipeline.resetForRuntimeRestart()
         touchInputRouter.resetConnection()
         applyPlayerActiveState(false)
@@ -730,6 +885,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             pcmPath = resolver.shmAudioFile,
             onAudioFocusLost = { transient ->
                 mainHandler.post {
+                    cancelStartup()
                     val paused = pauseVideoIfPlaying(if (transient) "focus-loss-transient" else "focus-loss")
                     pausedByTransientFocusLoss = transient && paused
                 }
@@ -752,12 +908,14 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         mediaSession = MediaSessionCompat(this, "NeoStreamPlayerSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
+                    cancelStartup()
                     directAudioEngine.requestAudioFocus("mediaSession.onPlay")
                     resumeVideoIfPaused("mediaSession.onPlay")
                     updateMediaSessionState()
                 }
 
                 override fun onPause() {
+                    cancelStartup()
                     pauseVideoIfPlaying("mediaSession.onPause")
                     updateMediaSessionState()
                 }
@@ -823,6 +981,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             if (touchInputRouter.timelineDragging && event.actionMasked == MotionEvent.ACTION_CANCEL)
                 blockBackUntil = SystemClock.uptimeMillis() + 450L
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                framePipeline.onTouchDown()
                 if (gearMenuPanel.visibility == View.VISIBLE) collapseGearMenu()
                 wakeGear()
             }
@@ -889,6 +1048,17 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     lastTelemetryAt = SystemClock.elapsedRealtime()
+                    handleStartup(merged,lastTelemetryAt)
+                    pressure.sample(lastTelemetryAt, merged,
+                        mode == "eco" && !startup.active, if (service == StreamingService.PRIME_VIDEO) 360 else 720)
+                    framePipeline.reduceEffects = startup.active || pressure.easing
+                    videoRate.sample(lastTelemetryAt, merged.totalFrames, !merged.paused && merged.videoWidth > 0)
+                    if (com.neostream.app.BuildConfig.DEBUG && lastTelemetryAt - lastStatsLog >= 1000L) {
+                        lastStatsLog = lastTelemetryAt
+                        android.util.Log.i("LumaStats", "pos=${merged.currentTimeSec} duration=${merged.durationSec} hold=${startup.active} ease=${pressure.easing} rx=${android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())} video=${merged.resolutionLabel} estimate=${videoRate.estimate} limit=${framePipeline.targetFps} gpu=${framePipeline.gpuActive} buffer=${merged.bufferedSec} ready=${merged.readyState} paused=${merged.paused} dropped=${merged.droppedFrames}/${merged.totalFrames}")
+                    }
+                    val target = captureTarget()
+                    if (target != framePipeline.targetFps) syncCaptureLimit()
                     merged.playerActive?.let { applyPlayerActiveState(it) }
                     syncAutoScaleForPlayerState()
                     if (lastTelemetryAt - lastSave >= 5000L || merged.currentTimeSec >= merged.durationSec * 0.9 && merged.durationSec > 0) {
@@ -1013,6 +1183,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     private fun onCenterPlayPauseClicked() {
+        cancelStartup()
         if (centerPausedState) {
             // About to play: re-acquire focus (DELAYED keeps the track muted until AUDIOFOCUS_GAIN)
             directAudioEngine.requestAudioFocus("centerPlay")
@@ -1464,13 +1635,21 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }.coerceAtLeast(1)
 
         // Phone: unchanged long-edge = canvas rule. Automotive (EX5 AUTO_LANDSCAPE): A1 Min-720p.
+        if (mode == "fhd") return if (w >= h) 1920 to 1080 else 1080 to 1920
         return ViewportSizing.resolve(w, h, canvasSize, isAutomotiveProfile)
     }
 
     /** Re-sends the viewport derived from the real SurfaceView size, bypassing the dedupe cache. */
+    private fun syncCaptureLimit() {
+        val fps = captureTarget()
+        framePipeline.updateTargetFps(fps)
+        touchInputRouter.sendCommandJson("{\"cmd\":\"frame_limit\",\"fps\":$fps}")
+    }
+
     private fun forceViewportResync() {
         if (isFinishing || isDestroyed) return
         if (surfaceView.width <= 0 || surfaceView.height <= 0) return
+        syncCaptureLimit()
         lastResizedW = -1
         lastResizedH = -1
         applyLiveViewportResize(surfaceView.width, surfaceView.height)
@@ -1514,6 +1693,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 uiScalePercent = effectiveScale,
                 mobileUiEnabled = mobileUiEnabled,
                 canvasSize = canvasSize,
+                highRefresh = mode == "fast",
                 onStatus = null, // keep the calm "กำลังเปิด <service>…" message; no engine jargon
                 onExtractProgress = { pct, _, _ ->
                     mainHandler.post {
@@ -1633,6 +1813,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     // ---- P1-6 double-tap seek: half-screen curved ripple + accumulated -10s / -20s / -30s ----
 
     private fun performSeek(action: DoubleTapSeekAction) {
+        cancelStartup()
         if (!isPlayerActive) return
         framePipeline.seekBySeconds(action.deltaSeconds)
         touchInputRouter.sendCommandJson("{\"cmd\":\"seek_by\",\"delta\":${action.deltaSeconds}}")
@@ -1770,29 +1951,38 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
             isVideoKnownPaused() -> "PAUSED"
             else -> "PLAY"
         }
-        tvStatsHudBadge.text = "$videoLabel • ${fps}fps • ${lat}ms • $pacing • torn ${framePipeline.tornFramesDropped} • $audioTag • $modeTag • ${activeZoomMode.shortTag}"
+        val buffer = if (t.bufferedSec < 0) "—" else "${t.bufferedSec}s"
+        val backend = if (framePipeline.gpuActive) "GL" else "Canvas"
+        tvStatsHudBadge.text = "$videoLabel • ${fps}fps • $backend • drop ${t.droppedFrames}/${t.totalFrames} • $modeTag\n" +
+            "$meterText • buf $buffer • torn ${framePipeline.tornFramesDropped}\n$lat ms • $pacing • $audioTag • ${activeZoomMode.shortTag}"
     }
 
     private fun onTelemetryReceived(telemetry: PlaybackTelemetry) {
         syncCenterButtonWithTelemetry(telemetry)
-        refreshStatsHud()
-        updateMediaSessionState()
         onVideoPlayingStateMaybeChanged()
 
         if (telemetry.durationSec > 0L) {
             if (telemetry.title.isNotBlank()) contentTitle = telemetry.title
             if (telemetry.url.isNotBlank()) contentUrl = telemetry.url
         }
+        updateMediaSessionState()
     }
+
+    private var metadataTitle: String? = null
+    private var metadataDuration = -1L
 
     private fun updateMediaSessionState() {
         val session = mediaSession ?: return
-        val metadata = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, contentTitle)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, service.displayName)
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, framePipeline.currentDurationSec() * 1000L)
-            .build()
-        session.setMetadata(metadata)
+        val duration = framePipeline.currentDurationSec() * 1000L
+        if (metadataTitle != contentTitle || metadataDuration != duration) {
+            metadataTitle = contentTitle
+            metadataDuration = duration
+            session.setMetadata(MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, contentTitle)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, service.displayName)
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
+                .build())
+        }
 
         val stateCode = if (framePipeline.isCurrentlyPaused()) {
             PlaybackStateCompat.STATE_PAUSED
@@ -1858,6 +2048,11 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
         directAudioEngine.requestAudioFocus("onResume")
     }
 
+    override fun onPause() {
+        cancelStartup()
+        super.onPause()
+    }
+
     override fun onStop() {
         if (!isChangingConfigurations) {
             // Background (360° camera, map, car Home) or Hub/Back exit: stop decoding + capturing.
@@ -1872,6 +2067,7 @@ class PlayerActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        updateOutput(surfaceView.width,surfaceView.height)
         framePipeline.attachSurface(holder)
         if (!isProductionRuntime) {
             mainHandler.postDelayed({ dismissSplashSmoothly("preview-surface") }, 480L)

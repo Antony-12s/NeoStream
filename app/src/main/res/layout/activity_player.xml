@@ -367,7 +367,7 @@
             <TextView android:id="@+id/btnTools"
                 android:layout_width="match_parent" android:layout_height="@dimen/ns_qs_compact_btn_height"
                 android:layout_marginTop="@dimen/ns_gear_row_gap" android:background="@drawable/bg_qs_tile"
-                android:focusable="true" android:gravity="center" android:text="ตั้งเวลา  •  คำบรรยาย  •  สถิติ"
+                android:focusable="true" android:gravity="center" android:text="โหมดภาพ • สถิติ • คำบรรยาย • เวลา"
                 android:textSize="@dimen/ns_qs_segment_text" android:textColor="@color/text_primary" />
             <!-- Netflix only: Ctrl+Alt+Shift+D stats overlay (real resolution / bitrate) -->
             <TextView
@@ -456,7 +456,7 @@
             android:layout_gravity="top|start"
             android:background="@drawable/bg_gear_fab"
             android:clickable="true"
-            android:contentDescription="NeoStream Settings Gear"
+            android:contentDescription="LumaPlay Settings Gear"
             android:elevation="10dp"
             android:focusable="true">
 

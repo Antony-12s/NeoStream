@@ -16,6 +16,8 @@ data class PlaybackTelemetry(
     val droppedFrames: Long = 0L,
     val totalFrames: Long = 0L,
     val fps: Float = 0f,
+    val bufferedSec: Int = -1,
+    val readyState: Int = 0,
     val shmLatencyMs: Float = 0f
 ) {
     val resolutionLabel: String
@@ -54,6 +56,8 @@ object MediaStatsParser {
                 droppedFrames = json.optLong("droppedFrames", 0L).coerceAtLeast(0L),
                 totalFrames = json.optLong("totalFrames", 0L).coerceAtLeast(0L),
                 fps = json.optDouble("fps", 0.0).toFloat().coerceAtLeast(0f),
+                bufferedSec = json.optInt("bufferedSec", -1).coerceAtLeast(-1),
+                readyState = json.optInt("readyState", 0).coerceIn(0,4),
                 shmLatencyMs = json.optDouble("shmLatencyMs", 0.0).toFloat().coerceAtLeast(0f)
             )
         } catch (_: Exception) {

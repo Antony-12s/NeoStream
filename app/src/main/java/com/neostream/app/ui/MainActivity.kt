@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
         val guest = Sessions.guest(this)
         val choices = arrayOf(if (guest) "ออกจากโหมดแขกและลบข้อมูลแขก" else "เริ่มโหมดแขก",
             "ล้างแคชเว็บและเก็บการเข้าสู่ระบบ", "ปิดเอนจินทันที")
-        val dialog = AlertDialog.Builder(this).setTitle("NeoStream  •  1.1.0")
+        val dialog = AlertDialog.Builder(this).setTitle("${getString(R.string.app_name)}  •  ${com.neostream.app.BuildConfig.VERSION_NAME}")
             .setItems(choices) { _, index ->
                 AlertDialog.Builder(this).setTitle(choices[index])
                     .setMessage("การเล่นปัจจุบันจะหยุดลง" + if (index == 0 && !guest)

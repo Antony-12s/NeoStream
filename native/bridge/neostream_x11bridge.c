@@ -10,7 +10,7 @@
  *    (NSHM header v1). The app receives that fd over the input socket ({"cmd":"fb_fd"} -> SCM_RIGHTS).
  *  - Tear-free capture: XGrabServer + round-trip freezes Xvfb (no client PutImage can land) while the
  *    XDamage bounding box is copied, then XUngrabServer + XFlush immediately (P1-1 seqlock kept).
- *  - Uses XDamage for event-driven low-CPU capture (capped at 30 FPS).
+ *  - Uses XDamage for event-driven low-CPU capture (up to 60 FPS).
  *  - Listens on AF_UNIX socket $NEOSTREAM_ROOT/tmp/neostream_input.sock for direct
  *    mousedown/mousemove/mouseup/scroll/key/text/history_back/reload/viewport commands
  *    and dispatches them via XTest with sub-millisecond latency.
@@ -21,6 +21,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include <arm_neon.h>
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -50,7 +51,7 @@
 #include <X11/extensions/Xfixes.h>
 
 #define SHM_MAGIC        0x4E53484Du /* "NSHM" */
-#define SHM_HEADER_BYTES 32u
+#define SHM_HEADER_BYTES 48u
 #define MAX_CLIENTS      8
 #define LINE_BUF_SIZE    4096
 
@@ -62,9 +63,10 @@ typedef struct {
     uint32_t stride;
     uint32_t seq;
     uint64_t timestamp_ms;
+    uint32_t left, top, right, bottom; /* relative to previous published frame */
 } NeoShmHeader;
 
-_Static_assert(sizeof(NeoShmHeader) == SHM_HEADER_BYTES, "NeoShmHeader must be 32 bytes");
+_Static_assert(sizeof(NeoShmHeader) == SHM_HEADER_BYTES, "NeoShmHeader must be 48 bytes");
 
 typedef struct {
     int fd;
@@ -91,7 +93,7 @@ static uint64_t now_mono_ms(void) {
     return now_mono_ns() / 1000000ULL;
 }
 
-#define FRAME_INTERVAL_NS     33333333ULL  /* 30.0 fps cap */
+static uint64_t frame_interval_ns = 33333333ULL;
 #define HEARTBEAT_INTERVAL_NS 1000000000ULL /* 1000 ms idle heartbeat (P1-12: was 350 ms) */
 
 static uint32_t read_be32(const uint8_t *p) {
@@ -419,6 +421,11 @@ static void handle_command_line(
                         *vp_w, *vp_h, canvas_w, canvas_h);
                 fflush(stderr);
             }
+        } else if (strcmp(cmd, "frame_limit") == 0) {
+            double fps = 30.0;
+            if (json_get_double(line, "fps", &fps))
+                frame_interval_ns = (fps == 20 || fps == 24 || fps == 25 || fps == 30 || fps == 50 || fps == 60)
+                    ? 1000000000ULL / (unsigned)fps : 33333333ULL;
         } else if (strcmp(cmd, "capture") == 0) {
             /* Lifecycle: {"cmd":"capture","enabled":0|1}. Input/commands keep flowing while off. */
             double en = 1.0;
@@ -532,6 +539,7 @@ typedef struct {
     int width;
     int height;
     uint32_t seq;
+    int history[2][4];
 } OutShm;
 
 /* RAM-only anonymous file (tmpfs-backed, never written to /data). Raw syscall: no glibc 2.27 symbol needed. */
@@ -546,7 +554,7 @@ static int neo_memfd_create(const char *name) {
 }
 
 static bool init_out_shm(OutShm *out, int w, int h) {
-    size_t sz = SHM_HEADER_BYTES + (size_t)w * (size_t)h * 4u;
+    size_t sz = SHM_HEADER_BYTES + (size_t)w * (size_t)h * 12u;
     int fd = neo_memfd_create("neostream_fb0");
     if (fd < 0) return false;
     if (ftruncate(fd, (off_t)sz) < 0) {
@@ -560,12 +568,13 @@ static bool init_out_shm(OutShm *out, int w, int h) {
     }
     NeoShmHeader *hdr = (NeoShmHeader *)m;
     hdr->magic = SHM_MAGIC;
-    hdr->version = 1;
+    hdr->version = 3;
+    memset(out->history, 0, sizeof(out->history));
     hdr->width = (uint32_t)w;
     hdr->height = (uint32_t)h;
     hdr->stride = (uint32_t)(w * 4);
     hdr->seq = 0;
-    hdr->timestamp_ms = now_mono_ms();
+    __atomic_store_n(&hdr->timestamp_ms, now_mono_ms(), __ATOMIC_RELEASE);
 
     out->fd = fd;
     out->map = m;
@@ -623,7 +632,14 @@ static inline void blit_bgrx_rect_to_rgba(
     for (int y = y0; y < y0 + h; ++y) {
         const uint32_t *src = (const uint32_t *)(src_base + (size_t)y * (size_t)src_stride) + x0;
         uint32_t *row = dst_base + (size_t)y * (size_t)dst_stride_px + x0;
-        for (int x = 0; x < w; ++x) {
+        // Little-endian B,G,R,X -> X,R,G,B -> R,G,B,255. No reads beyond damage bounds.
+        const uint32x4_t opaque = vdupq_n_u32(0xff000000u);
+        int x = 0;
+        for (; x + 4 <= w; x += 4) {
+            uint8x16_t rev = vrev32q_u8(vreinterpretq_u8_u32(vld1q_u32(src + x)));
+            vst1q_u32(row + x, vsriq_n_u32(opaque, vreinterpretq_u32_u8(rev), 8));
+        }
+        for (; x < w; ++x) {
             uint32_t p = src[x];
             row[x] = 0xFF000000u | ((p & 0x000000FFu) << 16) | (p & 0x0000FF00u) | ((p & 0x00FF0000u) >> 16);
         }
@@ -837,7 +853,10 @@ static bool capture_frame(Display *dpy, Window root, XwdFb *xwd, OutShm *out, in
     if (vp_w > out->width) vp_w = out->width;
     if (vp_h > out->height) vp_h = out->height;
 
-    uint32_t *dst_pixels = (uint32_t *)(out->map + SHM_HEADER_BYTES);
+    /* Even sequence 2 selects slot 0, 4 selects slot 1. The displayed slot stays intact
+       until the next complete upload. Only metadata publication needs an odd sequence. */
+    size_t slot = (out->seq >> 1) % 3u;
+    uint32_t *dst_pixels = (uint32_t *)(out->map + SHM_HEADER_BYTES) + slot * out->width * out->height;
     NeoShmHeader *hdr = (NeoShmHeader *)out->map;
     /* Partial updates are only valid on top of a complete frame with the same geometry. */
     if ((int)hdr->width != vp_w || (int)hdr->height != vp_h || out->seq == 0) want_full = true;
@@ -878,17 +897,34 @@ static bool capture_frame(Display *dpy, Window root, XwdFb *xwd, OutShm *out, in
         }
 
         bool published = false;
-        if (have_rect || heartbeat) {
-            if ((out->seq & 1u) == 0u) ++out->seq;              /* -> odd: writing */
-            __atomic_store_n(&hdr->seq, out->seq, __ATOMIC_RELAXED);
-            __atomic_thread_fence(__ATOMIC_SEQ_CST);           /* odd seq visible before any pixel store */
-            if (have_rect) {
-                blit_bgrx_rect_to_rgba(dst_pixels, vp_w, src, xwd->stride, x0, y0, x1 - x0, y1 - y0);
+        if (!have_rect && heartbeat) {
+            // Signal liveness without advancing the pixel sequence or waking the display.
+            __atomic_store_n(&hdr->timestamp_ms, now_mono_ms(), __ATOMIC_RELEASE);
+        }
+        if (have_rect) {
+            /* A slot is three publications old. Merge the two intervening
+               rectangles. Clip old bounds after a viewport shrink. */
+            int left=x0, top=y0, right=x1, bottom=y1;
+            for (int i=0; i<2; ++i) {
+                const int *r=out->history[i];
+                if (r[0]<left) left=r[0];
+                if (r[1]<top) top=r[1];
+                if (r[2]>right) right=r[2];
+                if (r[3]>bottom) bottom=r[3];
             }
+            if (right>vp_w) right=vp_w;
+            if (bottom>vp_h) bottom=vp_h;
+            memcpy(out->history[1],out->history[0],sizeof(out->history[0]));
+            memcpy(out->history[0],(int[]){x0,y0,x1,y1},sizeof(out->history[0]));
+            blit_bgrx_rect_to_rgba(dst_pixels, vp_w, src, xwd->stride, left, top, right-left, bottom-top);
+            ++out->seq;
+            __atomic_store_n(&hdr->seq, out->seq, __ATOMIC_RELAXED);
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
+            hdr->left=x0; hdr->top=y0; hdr->right=x1; hdr->bottom=y1;
             hdr->width = (uint32_t)vp_w;
             hdr->height = (uint32_t)vp_h;
             hdr->stride = (uint32_t)(vp_w * 4);
-            hdr->timestamp_ms = now_mono_ms();
+            __atomic_store_n(&hdr->timestamp_ms, now_mono_ms(), __ATOMIC_RELEASE);
             ++out->seq;                                         /* -> even: frame complete */
             __atomic_store_n(&hdr->seq, out->seq, __ATOMIC_RELEASE);
             published = true;
@@ -919,14 +955,17 @@ static bool capture_frame(Display *dpy, Window root, XwdFb *xwd, OutShm *out, in
     bool published = false;
     XImage *img = XGetImage(dpy, root, 0, 0, (unsigned int)vp_w, (unsigned int)vp_h, AllPlanes, ZPixmap);
     if (img && img->bits_per_pixel == 32 && img->data != NULL) {
-        if ((out->seq & 1u) == 0u) ++out->seq;
+        blit_bgrx_rect_to_rgba(dst_pixels, vp_w, (const uint8_t *)img->data, img->bytes_per_line, 0, 0, vp_w, vp_h);
+        memcpy(out->history[1],out->history[0],sizeof(out->history[0]));
+        memcpy(out->history[0],(int[]){0,0,vp_w,vp_h},sizeof(out->history[0]));
+        ++out->seq;
         __atomic_store_n(&hdr->seq, out->seq, __ATOMIC_RELAXED);
         __atomic_thread_fence(__ATOMIC_SEQ_CST);
-        blit_bgrx_rect_to_rgba(dst_pixels, vp_w, (const uint8_t *)img->data, img->bytes_per_line, 0, 0, vp_w, vp_h);
+        hdr->left=hdr->top=0; hdr->right=vp_w; hdr->bottom=vp_h;
         hdr->width = (uint32_t)vp_w;
         hdr->height = (uint32_t)vp_h;
         hdr->stride = (uint32_t)(vp_w * 4);
-        hdr->timestamp_ms = now_mono_ms();
+        __atomic_store_n(&hdr->timestamp_ms, now_mono_ms(), __ATOMIC_RELEASE);
         ++out->seq;
         __atomic_store_n(&hdr->seq, out->seq, __ATOMIC_RELEASE);
         published = true;
@@ -1037,6 +1076,7 @@ int main(int argc, char **argv) {
     bool dirty = true;
     uint64_t last_capture_ns = 0;
     uint64_t next_capture_ns = 0;
+    uint64_t settle_ns = 0;
     uint64_t last_wm_check_ms = 0;
     int x11_fd = ConnectionNumber(dpy);
 
@@ -1048,7 +1088,7 @@ int main(int argc, char **argv) {
     capture_frame(dpy, root, &xwd_fb, &out_shm, vp_w, vp_h, root_damage, damage_parts, true, true);
     if (xwd_fb.map != NULL) need_full = false;
     last_capture_ns = now_mono_ns();
-    next_capture_ns = last_capture_ns + FRAME_INTERVAL_NS;
+    next_capture_ns = last_capture_ns + frame_interval_ns;
 
     while (g_running) {
         struct pollfd pfds[2 + MAX_CLIENTS];
@@ -1083,10 +1123,11 @@ int main(int argc, char **argv) {
         } else if (!g_capture_enabled) {
             timeout_ms = 1000; /* capture paused: wake only for input / X11 events */
         } else if (dirty) {
-            if (poll_now_ns >= next_capture_ns) {
+            uint64_t deadline = next_capture_ns > settle_ns ? next_capture_ns : settle_ns;
+            if (poll_now_ns >= deadline) {
                 timeout_ms = 0;
             } else {
-                uint64_t rem_ms = (next_capture_ns - poll_now_ns + 999999ULL) / 1000000ULL;
+                uint64_t rem_ms = (deadline - poll_now_ns + 999999ULL) / 1000000ULL;
                 timeout_ms = (rem_ms > 34ULL) ? 34 : (int)rem_ms;
             }
         } else {
@@ -1095,7 +1136,7 @@ int main(int argc, char **argv) {
                 timeout_ms = 0;
             } else {
                 uint64_t rem_ms = (hb_deadline - poll_now_ns + 999999ULL) / 1000000ULL;
-                timeout_ms = (rem_ms > 66ULL) ? 66 : (int)rem_ms;
+                timeout_ms = (int)rem_ms; /* poll wakes immediately on input or XDamage */
             }
         }
         int prc = poll(pfds, nfds, timeout_ms);
@@ -1111,6 +1152,11 @@ int main(int argc, char **argv) {
                  * Paused / no XFixes region: just reset it so the next change notifies again. */
                 if (!g_capture_enabled || damage_parts == None || xwd_fb.map == NULL) {
                     XDamageSubtract(dpy, root_damage, None, None);
+                }
+                // A Firefox paint may arrive in strips. Let Xvfb finish the burst before grabbing.
+                // Anchor to the first damage so continuous updates cannot starve presentation.
+                if (!dirty && g_capture_enabled) {
+                    settle_ns = now_mono_ns() + (frame_interval_ns >= 33000000ULL ? 5000000ULL : 2000000ULL);
                 }
                 dirty = true;
             } else if (ev.type == ConfigureNotify) {
@@ -1199,7 +1245,7 @@ int main(int argc, char **argv) {
                     if (xwd_fb.map != NULL) need_full = false;
                 }
                 last_capture_ns = now_mono_ns();
-                next_capture_ns = last_capture_ns + FRAME_INTERVAL_NS;
+                next_capture_ns = last_capture_ns + frame_interval_ns;
                 dirty = false;
             }
             size_t rem = c->len - (size_t)(start - c->buf);
@@ -1209,10 +1255,11 @@ int main(int argc, char **argv) {
             c->len = (rem < sizeof(c->buf) - 1) ? rem : 0;
         }
 
-        /* Cap capture rate at 30.0 FPS (33.33ms monotonic deadline) while keeping 1000ms heartbeat */
+        /* Capture on damage at the selected rate, with a 20 fps thermal limit. */
         uint64_t now_ns = now_mono_ns();
         if (g_capture_enabled &&
-            ((dirty && now_ns >= next_capture_ns) || (now_ns - last_capture_ns >= HEARTBEAT_INTERVAL_NS))) {
+            ((dirty && now_ns >= next_capture_ns && now_ns >= settle_ns) ||
+             (!dirty && now_ns - last_capture_ns >= HEARTBEAT_INTERVAL_NS))) {
             bool heartbeat = (now_ns - last_capture_ns >= HEARTBEAT_INTERVAL_NS);
             if (xwd_fb.map == NULL && now_ns - last_xwd_probe_ns >= 300000000ULL) {
                 last_xwd_probe_ns = now_ns;
@@ -1230,12 +1277,13 @@ int main(int argc, char **argv) {
             uint64_t done_ns = now_mono_ns();
             if (published || heartbeat) last_capture_ns = done_ns;
             if (dirty) {
-                next_capture_ns += FRAME_INTERVAL_NS;
-                if (next_capture_ns <= done_ns) {
-                    next_capture_ns = done_ns + FRAME_INTERVAL_NS;
-                }
+                // Preserve cadence after a late wakeup without adding copy time to every period.
+                next_capture_ns += frame_interval_ns;
+                if (next_capture_ns <= done_ns || next_capture_ns < now_ns + frame_interval_ns / 2)
+                    next_capture_ns = now_ns + frame_interval_ns;
+                settle_ns = 0;
             } else {
-                next_capture_ns = done_ns + FRAME_INTERVAL_NS;
+                next_capture_ns = done_ns + frame_interval_ns;
             }
             dirty = false;
         }

@@ -62,7 +62,7 @@ object MicroRuntimeManager {
      */
     const val DEFAULT_CANVAS_SIZE = 1600
 
-    /** Lower CPU priority for Xvfb / PulseAudio / x11bridge / Firefox so car UI + 360° camera win. */
+    /** Lower CPU priority for helper processes. Firefox inherits ordinary app scheduling. */
     private const val RUNTIME_NICE = 5
 
     /** After the user leaves PlayerActivity (Hub / Back), stop the whole runtime if not re-entered. */
@@ -290,6 +290,8 @@ object MicroRuntimeManager {
         }
     }
 
+    private var activeHighRefresh = false
+
     fun startOrAttachEngine(
         context: Context,
         targetUrl: String,
@@ -298,6 +300,7 @@ object MicroRuntimeManager {
         uiScalePercent: Int,
         mobileUiEnabled: Boolean = true,
         canvasSize: Int = DEFAULT_CANVAS_SIZE,
+        highRefresh: Boolean = false,
         onStatus: ((String) -> Unit)? = null,
         onExtractProgress: ((percent: Int, entries: Int, currentName: String) -> Unit)? = null
     ): EngineState {
@@ -340,7 +343,7 @@ object MicroRuntimeManager {
 
             // If engine is already running for the same URL + canvas, re-attach instantaneously (live resize handles orientation)
             lastStartWasInstantAttach = false
-            if (isEngineRunning() && targetUrl == lastLaunchedUrl && canvas == activeCanvasSize) {
+            if (isEngineRunning() && targetUrl == lastLaunchedUrl && canvas == activeCanvasSize && activeHighRefresh == highRefresh) {
                 lastStartWasInstantAttach = true
                 Log.i(TAG, "Micro-Firefox already running -> instant attach (canvas=${canvas}x$canvas, vp=${safeW}x${safeH}): $targetUrl")
                 activeViewportWidth = safeW
@@ -362,7 +365,8 @@ object MicroRuntimeManager {
                     resolver = resolver,
                     bridgePort = bridgePort,
                     initialUiScalePercent = uiScalePercent,
-                    mobileUiEnabled = mobileUiEnabled
+                    mobileUiEnabled = mobileUiEnabled,
+                    highRefresh = highRefresh
                 )
                 cleanupStaleSocketsAndLocks(resolver)
                 runCatching { Os.chmod(resolver.xdgRuntimeDir.absolutePath, 0x1C0) } // 0700
@@ -371,6 +375,7 @@ object MicroRuntimeManager {
                 val logFile = resolver.engineLogFile
                 EngineLog.open(logFile, "=== NeoStream Engine Start (canvas=${canvas}x${canvas}, vp=${safeW}x${safeH}) ===")
                 activeCanvasSize = canvas
+                activeHighRefresh = highRefresh
                 val generation = engineGeneration
 
                 // 1. Start headless Xvfb with the profile canvas (square) for live Portrait <-> Landscape resize
@@ -430,7 +435,7 @@ object MicroRuntimeManager {
                 lastStartupMs = System.currentTimeMillis() - bootStartMs
                 lastState = EngineState.RUNNING
                 watchdogArmed = true
-                Log.i(TAG, "Micro-Runtime started cleanly in ${lastStartupMs}ms (canvas=${canvas}x${canvas}, vp=${safeW}x${safeH}, nice=+$RUNTIME_NICE)")
+                Log.i(TAG, "Micro-Runtime started cleanly in ${lastStartupMs}ms (canvas=${canvas}x${canvas}, vp=${safeW}x${safeH}, helpers=+$RUNTIME_NICE firefox=inherited)")
                 EngineState.RUNNING
             } catch (t: Throwable) {
                 lastErrorMessage = t.message ?: t.javaClass.simpleName
@@ -522,7 +527,9 @@ object MicroRuntimeManager {
         pb.environment().clear()
         pb.environment().putAll(env)
         pb.redirectErrorStream(true)
-        val proc = startWithNice(pb, name)
+        // Avoid demoting the entire Firefox tree (including video decoders) at startup.
+        // Keep stock Android cpusets and never request above-normal priority.
+        val proc = if (name == "FirefoxESR") pb.start() else startWithNice(pb, name)
         Thread({
             var lineCount = 0
             try {
@@ -578,7 +585,7 @@ object MicroRuntimeManager {
 
     /**
      * Forks [pb] while the calling thread runs at nice +[RUNTIME_NICE]: the child (and every process
-     * it spawns, e.g. Firefox content / RDD / GMP) inherits that nice value. Raising nice on our own
+     * it spawns) inherits that nice value. Raising nice on our own
      * thread needs no privilege, stays below THREAD_PRIORITY_BACKGROUND (no cgroup change) and the
      * thread's original priority is restored right after fork. Never blocks the launch on failure.
      */
@@ -639,6 +646,13 @@ object MicroRuntimeManager {
             payload.startsWith("FS_GUARD") -> {
                 Log.i(TAG, "[UI_STATE] $payload")
                 EngineLog.append("[UI_STATE] $payload")
+            }
+            payload.startsWith("MEDIA_EVENT=") -> {
+                val event = payload.substringAfter('=')
+                if (com.neostream.app.BuildConfig.DEBUG &&
+                    Regex("[a-z]{4,10}(,-?[0-9]{1,15}){11}").matches(event)) {
+                    Log.i("LumaEvent",event)
+                }
             }
             payload.startsWith("TELEMETRY=") -> {
                 val rawJson = payload.substringAfter("TELEMETRY=").trim()
@@ -812,8 +826,7 @@ object MicroRuntimeManager {
         HashedFileWriter.writeTextIfChanged(resolver.hostsFile, "127.0.0.1 localhost\n::1 localhost\n")
 
         // P1-8: grayscale AA (rgba=none) + hintslight so text upscaled onto the car display has no
-        // colour fringes. Only rendering hints change: font selection / Thai fallback (fonts-tlwg via
-        // conf.d) is untouched. Stock 51-local.conf includes this file.
+        // colour fringes. Stock 51-local.conf includes these family preferences.
         HashedFileWriter.writeTextIfChanged(File(resolver.fontsConfigDir, "local.conf"), FONTCONFIG_LOCAL_CONF)
 
         // Write non-root Android /proc fallbacks read by libneostream_shim.so on EACCES
@@ -842,6 +855,10 @@ object MicroRuntimeManager {
         <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
         <!-- NeoStream (P1-8): grayscale antialiasing + slight hinting for upscaled car displays. -->
         <fontconfig>
+          <alias binding="strong">
+            <family>sans-serif</family>
+            <prefer><family>Inter</family><family>Noto Sans Thai</family><family>Waree</family></prefer>
+          </alias>
           <match target="font">
             <edit name="antialias" mode="assign"><bool>true</bool></edit>
             <edit name="rgba" mode="assign"><const>none</const></edit>

@@ -23,8 +23,9 @@
   }
 
   function findPrimaryVideo() {
-    const videos = Array.from(document.querySelectorAll("video"));
-    if (videos.length === 0) return null;
+    const nodes = document.getElementsByTagName("video");
+    if (nodes.length < 2) return nodes[0] || null;
+    const videos = Array.from(nodes);
     videos.sort(function (a, b) {
       const ra = a.getBoundingClientRect();
       const rb = b.getBoundingClientRect();
@@ -46,7 +47,7 @@
     return false;
   }
 
-  function computePlayerActive() {
+  function computePlayerActive(video = findPrimaryVideo()) {
     if (document.fullscreenElement != null) return true;
 
     const path = (location.pathname || "").toLowerCase();
@@ -57,7 +58,6 @@
       return true;
     }
 
-    const video = findPrimaryVideo();
     if (!video) return false;
 
     const hasMedia = (video.readyState >= 2) && (video.videoWidth > 0 && video.videoHeight > 0);
@@ -131,9 +131,8 @@
     return false;
   }
 
-  function computePlayerIntercept() {
-    if (!computePlayerActive()) return false;
-    const video = findPrimaryVideo();
+  function computePlayerIntercept(video = findPrimaryVideo(), active = computePlayerActive(video)) {
+    if (!active) return false;
     if (!video) return false;
     if ((video.readyState || 0) < 1 || video.error != null) return false;
     const rect = video.getBoundingClientRect();
@@ -143,9 +142,8 @@
   }
 
   let lastPlayerActive = null;
-  function reportPlayerActiveIfChanged(force) {
+  function reportPlayerActiveIfChanged(force, active = computePlayerActive()) {
     if (!IS_TOP_FRAME) return;
-    const active = computePlayerActive();
     if (force || active !== lastPlayerActive) {
       lastPlayerActive = active;
       emitUiState("PLAYER_ACTIVE=" + (active ? "true" : "false"));
@@ -153,9 +151,8 @@
   }
 
   let lastPlayerIntercept = null;
-  function reportPlayerInterceptIfChanged(force) {
+  function reportPlayerInterceptIfChanged(force, intercept = computePlayerIntercept()) {
     if (!IS_TOP_FRAME) return;
-    const intercept = computePlayerIntercept();
     if (force || intercept !== lastPlayerIntercept) {
       lastPlayerIntercept = intercept;
       emitUiState("PLAYER_INTERCEPT=" + (intercept ? "true" : "false"));
@@ -174,17 +171,21 @@
     return (document.title || "").replace(/\s*[-|•].*$/, "").trim();
   }
 
-  function extractPoster() {
-    const ogImage = document.querySelector('meta[property="og:image"]');
-    if (ogImage && ogImage.content) {
-      return ogImage.content;
-    }
-    const video = findPrimaryVideo();
-    return video && video.poster ? video.poster : "";
+  // Only the contiguous range containing the playhead is playable without another fetch.
+  function bufferedSeconds(video) {
+    if (!video || !Number.isFinite(video.currentTime)) return -1;
+    try {
+      const ranges = video.buffered;
+      const t = video.currentTime;
+      for (let i = 0; i < ranges.length; ++i) {
+        if (ranges.start(i) <= t && ranges.end(i) >= t)
+          return Math.floor(ranges.end(i) - t);
+      }
+      return 0;
+    } catch (_) { return -1; }
   }
 
-  function collectStats() {
-    const video = findPrimaryVideo();
+  function collectStats(video = findPrimaryVideo(), active = computePlayerActive(video)) {
     const quality = video && typeof video.getVideoPlaybackQuality === "function"
       ? video.getVideoPlaybackQuality()
       : null;
@@ -196,11 +197,12 @@
       channel: BRIDGE_CHANNEL,
       url: location.origin + location.pathname,
       isHome: location.pathname === "/" || /^\/(browse|home|en|th)\/?$/i.test(location.pathname),
-      isPlayerActive: computePlayerActive(),
+      isPlayerActive: active,
       title: extractTitle(),
-      posterUrl: extractPoster(),
       videoWidth: video ? (video.videoWidth || 0) : 0,
       videoHeight: video ? (video.videoHeight || 0) : 0,
+      bufferedSec: bufferedSeconds(video),
+      readyState: video ? video.readyState : 0,
       currentTimeSec: cur,
       durationSec: dur,
       paused: video ? Boolean(video.paused) : true,
@@ -360,6 +362,20 @@
   document.addEventListener("pointerup", handleEditableTap, true);
 
   // Video & navigation events for instant PLAYER_ACTIVE / PLAYER_INTERCEPT updates
+  // Capture transitions at event time, independently of the periodic stats sampler.
+  if (IS_TOP_FRAME && /(^|\.)netflix\.com$/i.test(location.hostname)) {
+    const events = ["resize","waiting","stalled","seeking","seeked","emptied","playing","pause","ended","error"];
+    events.forEach(type => document.addEventListener(type, e => {
+      const v = e.target;
+      if (!v || v.tagName !== "VIDEO" || v !== findPrimaryVideo()) return;
+      const q = typeof v.getVideoPlaybackQuality === "function" ? v.getVideoPlaybackQuality() : null;
+      emitUiState("MEDIA_EVENT=" + [type, Math.floor(performance.now()),
+        Math.round(v.currentTime * 1000), v.videoWidth, v.videoHeight, bufferedSeconds(v),
+        v.readyState, v.networkState, +v.seeking, +v.paused, q ? q.droppedVideoFrames : 0,
+        q ? q.totalVideoFrames : 0].join(","));
+    }, true));
+  }
+
   if (IS_TOP_FRAME) {
     ["fullscreenchange", "webkitfullscreenchange", "popstate", "hashchange"].forEach(function (ev) {
       window.addEventListener(ev, function () {
@@ -383,11 +399,11 @@
     if (typeof MutationObserver !== "undefined") {
       let overlayCheckTimer = null;
       const obs = new MutationObserver(function () {
-        if (overlayCheckTimer) return;
+        if (overlayCheckTimer || !lastPlayerActive || document.hidden) return;
         overlayCheckTimer = setTimeout(function () {
           overlayCheckTimer = null;
           reportPlayerInterceptIfChanged(false);
-        }, 120);
+        }, isCatalogPreviewPage() ? 120 : 300);
       });
       obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "aria-hidden", "hidden"] });
     }
@@ -468,7 +484,7 @@
     host.appendChild(style);
   }
 
-  function refreshMobileClasses() {
+  function refreshMobileClasses(knownActive) {
     const root = document.documentElement;
     if (!root) return;
     ensureMobileStyle();
@@ -477,7 +493,7 @@
     root.classList.toggle("ns-portrait", portrait);
     root.classList.toggle("ns-landscape", !portrait);
     let playing = false;
-    try { playing = computePlayerActive(); } catch (_) {}
+    try { playing = typeof knownActive === "boolean" ? knownActive : computePlayerActive(); } catch (_) {}
     root.classList.toggle("ns-player", playing);
   }
 
@@ -639,8 +655,7 @@
       document.documentElement.appendChild(style);
     }).catch(() => {});
     const tried = new Set();
-    function restore(t) {
-      const v = findPrimaryVideo();
+    function restore(t, v = findPrimaryVideo()) {
       if (!t.isPlayerActive || !v || v.seeking || v.readyState < 2 || !v.seekable.length ||
           t.durationSec < 60 || t.currentTimeSec > 12) return;
       const key = t.url + "|" + t.durationSec;
@@ -655,17 +670,21 @@
     pollPageReady();
     reportPlayerActiveIfChanged(true);
     reportPlayerInterceptIfChanged(true);
+    // Share one DOM snapshot across state, overlay and telemetry checks.
+    let sendStats = false;
     setInterval(function () {
-      reportPlayerActiveIfChanged(false);
-      reportPlayerInterceptIfChanged(false);
-      document.documentElement.classList.toggle("ns-browse-lite", !lastPlayerActive);
-      refreshMobileClasses();
-    }, 800);
-    setInterval(function () {
-      const payload = collectStats();
-      restore(payload);
-      window.postMessage(payload, "*");
+      if (document.hidden) return;
+      const video = findPrimaryVideo();
+      const active = computePlayerActive(video);
+      reportPlayerActiveIfChanged(false, active);
+      reportPlayerInterceptIfChanged(false, computePlayerIntercept(video, active));
+      document.documentElement.classList.toggle("ns-browse-lite", !active);
+      refreshMobileClasses(active);
+      sendStats = !sendStats;
+      if (!sendStats) return;
+      const payload = collectStats(video, active);
+      restore(payload, video);
       emitUiState("TELEMETRY=" + JSON.stringify(payload));
-    }, 1500);
+    }, 750);
   }
 })();

@@ -45,7 +45,7 @@ import kotlin.math.sin
  *   The x11bridge keeps the frame in a RAM-only memfd ("neostream_fb0", never a file on /data).
  *   The pipeline asks for it over the bridge input socket (`{"cmd":"fb_fd"}` -> SCM_RIGHTS), maps it
  *   READ_ONLY and blits ARGB_8888 frames onto a standard Display-0 SurfaceView (NO FLAG_SECURE).
- *   Presentation is driven by Choreographer (VSync-aligned, ~30 fps from frameTimeNanos on any
+ *   Presentation is driven by Choreographer (VSync-aligned, up to 60 fps from frameTimeNanos on any
  *   60/90/120 Hz panel) and the SurfaceView buffer is sized to the frame (hardware scaler) when the
  *   aspect ratios match.
  *
@@ -68,13 +68,13 @@ class ShmFramePipeline(
     companion object {
         const val SHM_MAGIC = 0x4E53484D // "NSHM"
         const val SHM_HEADER_BYTES = 32
-        private const val TARGET_FRAME_INTERVAL_NS = 33_333_333L // 30 fps cap
+
         private const val PACING_TAG = "NeoStreamPacing"
         private const val PACING_LOG_INTERVAL_MS = 10_000L
         private const val PACING_RING_SIZE = 512
-        /** No new frame for this long -> poll the seq at ~20 Hz instead of every VSync. */
+        /** No new frame for this long -> poll the seq at ~12 Hz instead of every VSync. */
         private const val IDLE_AFTER_MS = 500L
-        private const val IDLE_POLL_DELAY_MS = 32L
+        private const val IDLE_POLL_DELAY_MS = 65L
         /** Retry interval for the memfd request while the bridge is not up yet. */
         private const val FD_RETRY_MS = 250L
         /** Frames stale this long -> check (cheaply) whether the bridge restarted with a new memfd. */
@@ -196,6 +196,13 @@ class ShmFramePipeline(
     private val shmDstRect = Rect()
     private var lastTelemetryEmitMs = 0L
     private var lastFrameSeq = -1
+    private var textureSeq = -1
+    @Volatile var partialUploads = 0L
+        private set
+    @Volatile var fullUploads = 0L
+        private set
+    @Volatile var skippedPublications = 0L
+        private set
     private var mappedFileLength = 0L
     private var mappedInode = -1L
     @Volatile
@@ -203,6 +210,14 @@ class ShmFramePipeline(
     private var lastFdRequestMs = 0L
     private var lastNewFrameMs = 0L
     private var lastStaleCheckMs = 0L
+    private var lastHeartbeat = 0L
+    private var lastHeartbeatChangeMs = 0L
+    private var cachedCrop: VideoZoomTransform.CropRect? = null
+    private var cropMode = VideoZoomMode.FIT
+    private var cropW = 0
+    private var cropH = 0
+    private var cropViewW = 0
+    private var cropViewH = 0
     private var shmBitmap: Bitmap? = null
     private var framesInWindow = 0
     private var fpsWindowStartMs = System.currentTimeMillis()
@@ -220,9 +235,8 @@ class ShmFramePipeline(
 
     fun attachSurface(holder: SurfaceHolder) {
         surfaceHolder = holder
-        if (productionMode && !firstFrameNotified.get()) {
-            drawInitialBlackFrame(holder)
-        }
+        // Do not connect a Canvas producer before EGL owns this Surface.
+        gpuFailed = false
         applySurfaceFrameRate(holder)
         if (running.compareAndSet(false, true)) {
             val thread = HandlerThread("NeoStream-SHM-Renderer").apply { start() }
@@ -238,29 +252,36 @@ class ShmFramePipeline(
         }
     }
 
-    /** Surface.setFrameRate(30) (API 30+): lets a 120 Hz panel drop to a 30-compatible mode. */
+    /** Hint the current capture target to Android. */
     private fun applySurfaceFrameRate(holder: SurfaceHolder) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         runCatching {
             val surface = holder.surface
             if (surface.isValid) {
-                surface.setFrameRate(30f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                surface.setFrameRate(targetFps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
             }
         }
     }
 
-    private fun drawInitialBlackFrame(holder: SurfaceHolder) {
-        if (!holder.surface.isValid) return
-        val canvas = try {
-            holder.lockHardwareCanvas()
-        } catch (_: Throwable) {
-            runCatching { holder.lockCanvas() }.getOrNull()
-        } ?: return
-        try {
-            canvas.drawColor(Color.BLACK)
-        } finally {
-            runCatching { holder.unlockCanvasAndPost(canvas) }
-        }
+    @Volatile private var sourceHeight = 0
+    private var effectGain = 0f
+    @Volatile var reduceEffects = false
+    @Volatile private var filterLevel = 1
+    fun setFilter(level: Int) {
+        filterLevel = level.coerceIn(0,2)
+        forceRedrawZoom = true
+        renderHandler?.post(wakeRender)
+    }
+
+    private var gpu: GpuPresenter? = null
+    private var gpuFailed = false
+    @Volatile var gpuActive = false
+        private set
+
+    private fun closeGpu() {
+        gpu?.close()
+        gpu = null
+        gpuActive = false
     }
 
     fun detachSurface() {
@@ -276,6 +297,7 @@ class ShmFramePipeline(
                 choreographer?.removeFrameCallback(frameCallback)
                 choreographer = null
                 releaseMappingOnRenderThread()
+                closeGpu()
                 shmBitmap?.recycle()
                 shmBitmap = null
                 thread?.quitSafely()
@@ -307,13 +329,21 @@ class ShmFramePipeline(
     }
 
     /** Real SurfaceView size (layout), used to decide whether the hardware scaler keeps the aspect. */
+    private val wakeRender = Runnable { scheduleNextFrame(immediate = true) }
+
+    fun onTouchDown() {
+        renderHandler?.post(wakeRender)
+    }
+
     fun updateViewSize(width: Int, height: Int) {
         if (viewWidth == width && viewHeight == height) return
         viewWidth = width
         viewHeight = height
         fixedBufferW = -1 // re-evaluate the hardware scaler on the next frame
         fixedBufferH = -1
+        forceRedrawZoom = true
         refreshNormalizedViewport()
+        renderHandler?.post(wakeRender)
     }
 
     /** Switches uniform center-crop zoom mode (Fit / Fill / Cinema) and triggers an immediate redraw. */
@@ -397,6 +427,7 @@ class ShmFramePipeline(
     fun currentDurationSec(): Long = durationSec.toLong()
 
     fun syncFromRealTelemetry(telemetry: PlaybackTelemetry) {
+        sourceHeight = telemetry.videoHeight
         isPaused = telemetry.paused
         if (telemetry.durationSec > 0L) {
             durationSec = telemetry.durationSec.toFloat()
@@ -455,6 +486,7 @@ class ShmFramePipeline(
         val idle = productionMode && !immediate && lastNewFrameMs > 0L &&
             SystemClock.uptimeMillis() - lastNewFrameMs > IDLE_AFTER_MS
         if (idle) {
+            if (SystemClock.uptimeMillis() - lastNewFrameMs > 1000) lastMeasuredFps = 0f
             // Static page / paused video: no need to wake on every VSync of a 120 Hz panel.
             renderHandler?.postDelayed(idlePollRunnable, IDLE_POLL_DELAY_MS)
         } else {
@@ -478,24 +510,29 @@ class ShmFramePipeline(
         }
     }
 
-    /**
-     * One VSync. A frame is presented when the ~33.3 ms deadline (derived from frameTimeNanos, not
-     * "every Nth VSync") falls within half a VSync period of this tick -> 2 of every 2 ticks at 60 Hz,
-     * every 4th at 120 Hz, every 3rd at 90 Hz. If the bridge has no newer frame yet when due, the
-     * next VSync retries (phase-locks to the producer instead of skipping a whole 33 ms slot).
-     */
+    @Volatile var targetFps = 30
+        private set
+
+    fun updateTargetFps(fps: Int) {
+        require(fps in listOf(20,24,25,30,50,60))
+        if (targetFps == fps) return
+        targetFps = fps
+        surfaceHolder?.let { applySurfaceFrameRate(it) }
+    }
+
+    // Retry next VSync if the producer has no new frame at the deadline.
     private fun onVsync(frameTimeNanos: Long) {
         if (!running.get() || !renderingActive) return
         trackVsyncPeriod(frameTimeNanos)
         val holder = surfaceHolder
         val tolerance = vsyncPeriodNs / 2
-        val due = frameTimeNanos + tolerance >= nextDueVsyncNs
+        val due = forceRedrawZoom || frameTimeNanos + tolerance >= nextDueVsyncNs
         if (due && holder != null && holder.surface.isValid) {
             val startNs = System.nanoTime()
             if (productionMode) {
                 when (tryRenderSharedMemoryFrame(holder)) {
                     ShmFrameStatus.BLITTED -> {
-                        nextDueVsyncNs = frameTimeNanos + (if (hot) 50_000_000L else TARGET_FRAME_INTERVAL_NS)
+                        nextDueVsyncNs = FrameSlots.nextDue(nextDueVsyncNs,frameTimeNanos,targetFps)
                         lastNewFrameMs = SystemClock.uptimeMillis()
                         lastMeasuredShmLatencyMs = (System.nanoTime() - startNs) / 1_000_000f
                         onFrameDrawn(frameTimeNanos)
@@ -504,15 +541,15 @@ class ShmFramePipeline(
                 }
             } else {
                 drawPreviewTick(holder, frameTimeNanos)
-                nextDueVsyncNs = frameTimeNanos + (if (hot) 50_000_000L else TARGET_FRAME_INTERVAL_NS)
+                nextDueVsyncNs = frameTimeNanos + (1_000_000_000L / targetFps)
             }
         }
         scheduleNextFrame(immediate = false)
     }
 
-    var lastPresentedMs = 0L
+    @Volatile var lastPresentedMs = 0L
         private set
-    var hot = false
+    @Volatile var hot = false
     private fun onFrameDrawn(frameTimeNanos: Long) {
         lastPresentedMs = android.os.SystemClock.elapsedRealtime()
         recordPacing(frameTimeNanos)
@@ -605,7 +642,7 @@ class ShmFramePipeline(
                 PACING_TAG,
                 String.format(
                     java.util.Locale.US,
-                    "frames=%d fps=%.1f p50=%.1fms p95=%.1fms torn_dropped=%d (+%d) writer_busy_skips=%d shm=%dx%d vsync=%.2fms hw_scaler=%s zoom=%s src=memfd",
+                    "frames=%d fps=%.1f p50=%.1fms p95=%.1fms torn_dropped=%d (+%d) writer_busy_skips=%d shm=%dx%d vsync=%.2fms hw_scaler=%s zoom=%s src=memfd gpu=$gpuActive filter=${gpu?.enhanced} out=${gpu?.outputSize}",
                     n, lastMeasuredFps, pacingP50Ms, pacingP95Ms, torn, torn - tornAtLastLog,
                     writerBusySkips, lastShmWidth, lastShmHeight, vsyncPeriodMs, hardwareScalerActive, zoomMode.shortTag
                 )
@@ -657,8 +694,17 @@ class ShmFramePipeline(
         val nowMs = SystemClock.uptimeMillis()
         val existing = mappedBuffer
         if (existing != null) {
-            // Frames stale for a while: the bridge may have been restarted with a new memfd.
+            // At rest the bridge updates its timestamp without publishing new pixels.
+            // Only request another fd when both pixels and the heartbeat have stopped.
+            if (nowMs - lastNewFrameMs > IDLE_AFTER_MS) {
+                val beat = existing.getLong(24)
+                if (beat != lastHeartbeat) {
+                    lastHeartbeat = beat
+                    lastHeartbeatChangeMs = nowMs
+                }
+            }
             if (lastNewFrameMs > 0L && nowMs - lastNewFrameMs > STALE_REMAP_CHECK_MS &&
+                nowMs - lastHeartbeatChangeMs > STALE_REMAP_CHECK_MS &&
                 nowMs - lastStaleCheckMs > STALE_REMAP_CHECK_MS
             ) {
                 lastStaleCheckMs = nowMs
@@ -681,6 +727,7 @@ class ShmFramePipeline(
         mappedBuffer = fresh.first
         mappedFileLength = fresh.first.capacity().toLong()
         mappedInode = fresh.second
+        lastHeartbeatChangeMs = SystemClock.uptimeMillis()
         lastFrameSeq = -1
         if (com.neostream.app.BuildConfig.DEBUG) {
             android.util.Log.i(PACING_TAG, "memfd framebuffer mapped: ${mappedFileLength} bytes ino=${mappedInode} (RAM, no /data file)")
@@ -710,9 +757,31 @@ class ShmFramePipeline(
         }
     }
 
-    private fun blitBitmapWithZoom(holder: SurfaceHolder, bmp: Bitmap, width: Int, height: Int): Boolean {
-        val crop = VideoZoomTransform.computeSourceCrop(zoomMode, width, height, viewWidth, viewHeight)
-        activeNormalizedViewport = VideoZoomTransform.toNormalizedViewport(crop, width, height)
+    private fun blitBitmapWithZoom(holder: SurfaceHolder, bmp: Bitmap?, width: Int, height: Int): Boolean {
+        val mode = zoomMode
+        val vw = viewWidth
+        val vh = viewHeight
+        val old = cachedCrop
+        val crop = if (old != null && cropMode == mode && cropW == width && cropH == height &&
+            cropViewW == vw && cropViewH == vh) old else {
+            cropMode = mode
+            cropW = width
+            cropH = height
+            cropViewW = vw
+            cropViewH = vh
+            VideoZoomTransform.computeSourceCrop(mode, width, height, vw, vh).also {
+                cachedCrop = it
+                activeNormalizedViewport = VideoZoomTransform.toNormalizedViewport(it, width, height)
+            }
+        }
+        if (bmp == null) {
+            val target = Upscale.gain(filterLevel, sourceHeight, hot || reduceEffects)
+            // Smooth transitions instead of flashing between sharp and unfiltered output.
+            effectGain = if (hot || filterLevel == 0) 0f else
+                target.coerceIn(effectGain - 0.06f, effectGain + 0.06f)
+            requireNotNull(gpu).present(crop, effectGain)
+            return true
+        }
         maybeUpdateBufferSize(holder, crop)
 
         val canvas = try {
@@ -739,20 +808,7 @@ class ShmFramePipeline(
             if (magic != SHM_MAGIC) return ShmFrameStatus.UNAVAILABLE
             val seq = buf.getInt(20)
             if (seq <= 0) return ShmFrameStatus.UNCHANGED
-            if (seq == lastFrameSeq) {
-                if (forceRedrawZoom) {
-                    val cached = shmBitmap
-                    if (cached != null && !cached.isRecycled && lastShmWidth > 0 && lastShmHeight > 0) {
-                        forceRedrawZoom = false
-                        if (blitBitmapWithZoom(holder, cached, lastShmWidth, lastShmHeight)) {
-                            return ShmFrameStatus.BLITTED
-                        }
-                    }
-                }
-                return ShmFrameStatus.UNCHANGED
-            }
-            // Seqlock: the bridge makes seq odd before writing pixels and even once the frame is
-            // complete. Odd = writer mid-blit -> retry on the next VSync instead of copying.
+            if (seq == lastFrameSeq && !forceRedrawZoom) return ShmFrameStatus.UNCHANGED
             if ((seq and 1) != 0) {
                 writerBusySkips++
                 return ShmFrameStatus.UNCHANGED
@@ -765,21 +821,36 @@ class ShmFramePipeline(
                 return ShmFrameStatus.UNAVAILABLE
             }
 
-            val expectedBytes = SHM_HEADER_BYTES + width * height * 4
-            if (buf.capacity() < expectedBytes) {
-                mappedBuffer = null
-                return ShmFrameStatus.UNAVAILABLE
+            val bytes = width * height * 4
+            val offset = FrameSlots.offset(buf.getInt(4), seq, buf.capacity(), bytes)
+            if (offset < 0) return ShmFrameStatus.UNAVAILABLE
+            buf.position(offset)
+            buf.limit(offset + bytes)
+            var bmp: Bitmap? = null
+            if (!gpuFailed) {
+                try {
+                    val presenter = gpu ?: GpuPresenter().also { gpu = it; it.open(holder.surface) }
+                    val rect = if (buf.getInt(4) == 3 && lastFrameSeq == textureSeq)
+                        FrameSlots.damage(textureSeq,seq,width,height,buf.getInt(32),buf.getInt(36),
+                            buf.getInt(40),buf.getInt(44)) else null
+                    // A rejected upload may have changed the texture. Force full refresh next time.
+                    textureSeq = -1
+                    if (presenter.upload(buf,width,height,rect)) partialUploads++ else fullUploads++
+                } catch (e: Exception) {
+                    android.util.Log.w(PACING_TAG, "GL upload unavailable, switching to Canvas", e)
+                    closeGpu()
+                    gpuFailed = true
+                }
             }
-
-            var bmp = shmBitmap
-            if (bmp == null || bmp.width != width || bmp.height != height) {
-                bmp?.recycle()
-                bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                shmBitmap = bmp
+            if (gpuFailed) {
+                val old = shmBitmap
+                bmp = if (old == null || old.width != width || old.height != height) {
+                    old?.recycle()
+                    Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { shmBitmap = it }
+                } else old
+                buf.position(offset)
+                bmp.copyPixelsFromBuffer(buf)
             }
-            buf.position(SHM_HEADER_BYTES)
-            buf.limit(expectedBytes)
-            bmp.copyPixelsFromBuffer(buf)
             buf.clear()
             // P1-1: re-read seq AFTER the copy. Any change means the bridge wrote (part of) a newer
             // frame while we were copying -> the bitmap may be torn: drop it, never draw it.
@@ -789,13 +860,24 @@ class ShmFramePipeline(
                 tornFramesDropped++
                 return ShmFrameStatus.UNCHANGED
             }
-            lastFrameSeq = seq
             lastShmWidth = width
             lastShmHeight = height
             forceRedrawZoom = false
-            if (!blitBitmapWithZoom(holder, bmp, width, height)) {
+            try {
+                if (!blitBitmapWithZoom(holder, bmp, width, height)) return ShmFrameStatus.UNCHANGED
+                gpuActive = gpu != null
+            } catch (e: Exception) {
+                if (gpu == null) throw e
+                android.util.Log.w(PACING_TAG, "GL presentation failed, switching to Canvas", e)
+                closeGpu()
+                gpuFailed = true
+                forceRedrawZoom = true
                 return ShmFrameStatus.UNCHANGED
             }
+            if (lastFrameSeq > 0 && seq > lastFrameSeq + 2)
+                skippedPublications += (seq - lastFrameSeq) / 2 - 1
+            textureSeq = if (gpu != null) seq else -1
+            lastFrameSeq = seq
             ShmFrameStatus.BLITTED
         } catch (_: Exception) {
             mappedBuffer = null
